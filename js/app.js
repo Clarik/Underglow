@@ -35,6 +35,11 @@
     for (let i = 0; i < h - 1; i++) { s += layer(under, x, at); at -= 7.4; }
     return s + layer(m, x, at);
   }
+  // A pile enlarged to fill a habitat cell
+  function tall(m, h, x, y, any) {
+    const k = h > 2 ? 1.2 : 1.45, up = 7.4 * (h - 1) + (m === 'amber' ? 14 : m === 'cap' ? 11 : 8.4);
+    return `<g transform="translate(${x} ${(y + up * k / 2 - (any ? 4 : 0)).toFixed(1)}) scale(${k})">${pile(m, h, 0, 0)}</g>`;
+  }
   const hexPath = (x, y, r) => 'M' + [0, 1, 2, 3, 4, 5].map(i => { const a = i * Math.PI / 3; return (x + r * Math.sin(a)).toFixed(1) + ' ' + (y - r * Math.cos(a)).toFixed(1); }).join('L') + 'z';
   function habitat(id) {
     const cells = Cards.byId[id].cells, R = 25, at = cells.map(c => [Math.sqrt(3) * R * (c.q + c.r / 2), 1.5 * R * c.r]);
@@ -42,8 +47,8 @@
     const x0 = Math.min(...xs) - 26, y0 = Math.min(...ys) - 30, w = Math.max(...xs) - x0 + 26, h = Math.max(...ys) - y0 + 28;
     const draw = cells.map((c, i) => {
       const [x, y] = at[i], n = c.h || 1, any = !c.h && ['cap', 'amber', 'stem', 'basalt'].includes(c.m);
-      return `<path d="${hexPath(x, y, R - 1.500)}" fill="${i ? '#2c2545' : '#3b3258'}" stroke="${i ? '#4d4370' : glow}" stroke-width="${i ? 1.500 : 3}"/>` + pile(c.m, n, x, y + 6 + n * 2.600) +
-        (any ? `<text x="${x}" y="${y + 18}" text-anchor="middle" font-size="9.500" font-weight="700" fill="#cfc4e4">any</text>` : '');
+      return `<path d="${hexPath(x, y, R - 1.500)}" fill="${i ? '#2c2545' : '#3b3258'}" stroke="${i ? '#4d4370' : glow}" stroke-width="${i ? 1.500 : 3}"/>` + tall(c.m, n, x, y, any) +
+        (any ? `<text x="${x}" y="${y + 17}" text-anchor="middle" font-size="9.500" font-weight="700" fill="#cfc4e4">any</text>` : '');
     });
     draw.push(draw.shift()); // the home is drawn last so its outline stays whole
     return `<svg viewBox="${x0} ${y0} ${w} ${h}" aria-hidden="true">${draw.join('')}</svg>`;
@@ -107,7 +112,7 @@
     $('starRow').innerHTML = starsHtml(n); $('scoreBtn').title = `Stars at ${c.stars.join(', ')}. Click for the breakdown.`; $('scoreBtn').setAttribute('aria-label', `Score ${to}, ${n} of 3 stars. Show the breakdown.`);
     $('scorePanel').innerHTML = tally(sc.by, true) + `<p class="keys">Stars at ${c.stars.join(', ')} points.</p>`;
     const open = UG.openCount(S), turns = Math.ceil(S.bag.length / 6);
-    $('facts').innerHTML = `<span class="opt">${c.name}</span><span>Turn <b>${S.turn}</b></span><span class="${open <= 6 ? 'low' : ''}" title="The game ends when ${UG.END_OPEN} or fewer are open at the end of a turn"><b>${open}</b> open hexes</span><span class="opt" title="How many turns the bag can still refill the ledges">Bag: <b>${turns}</b> turns</span>`;
+    $('facts').innerHTML = `<span class="opt">${c.name}</span><span>Turn <b>${S.turn}</b></span><span class="${open <= 6 ? 'low' : ''}" title="The game ends when ${UG.END_OPEN} or fewer are open at the end of a turn"><b>${open}</b> open hex${open === 1 ? '' : 'es'}</span><span class="opt" title="How many turns the bag can still refill the ledges">Bag: <b>${turns}</b> turns</span>`;
   }
 
   /* ---------- what to do now ---------- */
@@ -137,7 +142,7 @@
   /* ---------- numbers that float ---------- */
   function pop(at, text, colour, delay = 0) {
     if (!at) return; const d = document.createElement('div'); d.className = 'pop'; d.textContent = text; if (colour) d.style.setProperty('--c', colour); $('float').append(d);
-    const x = `translate(${at.x}px,${at.y}px) translate(-50%,-50%)`;
+    const half = d.offsetWidth * .63 + 6, px = Math.min(innerWidth - half, Math.max(half, at.x)), x = `translate(${px}px,${at.y}px) translate(-50%,-50%)`;
     d.animate([{ transform: x + ' scale(.3)', opacity: 0 }, { transform: x + ' translateY(-14px) scale(1.25)', opacity: 1, offset: .2 }, { transform: x + ' translateY(-26px) scale(1)', opacity: 1, offset: .7 }, { transform: x + ' translateY(-54px)', opacity: 0 }], { duration: 1300, delay, easing: 'ease-out', fill: 'both' }).finished.then(() => d.remove(), () => d.remove());
   }
   const signed = n => (n > 0 ? '+' + n : n < 0 ? '−' + -n : '0');
@@ -177,7 +182,7 @@
   async function settle(i, k) {
     const id = S.held[i].id, before = UG.score(S).total, r = act(() => UG.settle(S, i, k)), diff = UG.score(S).total - before; choosing = -1; setTip(null); Scene.highlight([]);
     const game = S, go = Scene.settle(k, r.spot.cells, id, UG.clone(S)); refresh(); await Scene.wait(.55); if (S !== game || inMenu) return;
-    pop(Scene.screen(k), signed(diff), Art.glow(id)); if (r.full) pop(Scene.screen(k, .2), Cards.byId[id].name + ' complete', Art.glow(id), 350); await go;
+    const at = Scene.screen(k); at.y -= 62; pop(at, signed(diff), Art.glow(id)); if (r.full) pop(Scene.screen(k, .2), Cards.byId[id].name + ' complete', Art.glow(id), 350); await go;
   }
   async function endTurn() {
     if (!free()) return; if (!S.drafted) return say('Take a cluster first.', true); if (S.hand.length) return say('Place or drop your pieces first.', true);
@@ -209,8 +214,8 @@
   const fresh = () => Math.random().toString(36).slice(2, 9);
   const today = () => { const d = new Date(); return `day-${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
   function insets() {
-    const w = innerWidth; if (inMenu) return Scene.setInsets(w > 900 ? { l: w * .36, r: 0, t: 0, b: innerHeight * .3 } : { l: 0, r: 0, t: 0, b: innerHeight * .55 });
-    Scene.setInsets(w > 900 ? { l: (w > 1120 ? 232 : 196) + 22, r: (w > 1120 ? 232 : 196) + 22, t: 66, b: 74 } : { l: 4, r: 4, t: 54, b: 276 });
+    const w = innerWidth; if (inMenu) return Scene.setInsets(w > 900 ? { l: w * .42, r: w * .03, t: 10, b: innerHeight * .3 } : { l: 0, r: 0, t: 0, b: innerHeight * .5 });
+    Scene.setInsets(w > 900 ? { l: (w > 1120 ? 232 : 196) + 22, r: (w > 1120 ? 232 : 196) + 22, t: 66, b: 74 } : { l: 4, r: 4, t: w > 560 ? 54 : 78, b: 276 });
   }
   function demo() { // a finished-looking cavern behind the menu
     const s = UG.newGame('cradle', 'menu'), put = { '0,0': ['stem', 'stem', 'stem', 'cap'], '1,0': ['moss'], '-1,0': ['spring'], '-1,1': ['spring'], '-2,1': ['spring'], '0,1': ['basalt', 'amber'], '1,-1': ['basalt', 'basalt', 'basalt'], '0,-1': ['basalt', 'basalt'], '-1,-1': ['cap'], '-2,0': ['moss'], '2,-1': ['stem', 'cap'], '0,-2': ['amber'], '1,-2': ['stem', 'stem', 'cap'], '-3,1': ['basalt', 'basalt'], '-2,2': ['moss'], '0,-3': ['moss'], '-1,2': ['stem', 'cap'], '2,-2': ['spring'], '2,-3': ['moss'] };
@@ -220,12 +225,12 @@
     inMenu = true; busy = false; setTip(null); $('game').hidden = true; $('menu').hidden = false; $('menu').classList.remove('gone'); $('scorePanel').hidden = true;
     const best = store.get('best', {}), saved = store.get('save', null); $('continueBtn').hidden = !(saved && saved.v === 1 && !saved.over);
     $('caverns').innerHTML = ''; for (const c of Cards.CAVERNS) { const b = document.createElement('button'), r = best[c.id]; b.className = 'cavern'; b.dataset.cavern = c.id; b.innerHTML = `${cavernMap(c)}<strong>${c.name}</strong><span>${c.note}</span><span class="best"><span class="stars">${starsHtml(r ? r.stars : 0)}</span>${r ? 'Best ' + r.score : 'Not played yet'}</span>`; b.onclick = () => begin(c.id, $('daily').checked ? today() : fresh()); $('caverns').append(b); }
-    insets(); Scene.load(demo(), true); Scene.danger(-1); Scene.highlight([]);
+    Scene.showLedges(false); insets(); Scene.load(demo(), true); Scene.danger(-1); Scene.highlight([]);
   }
   async function enter(state, intro) {
     Sound.start(); S = state; past = []; sel = S.hand.length ? 0 : -1; choosing = -1; shown = UG.score(S).total; tab = 'market'; hoverLedge = -1; inMenu = false; busy = true;
     if ($('end').open) $('end').close(); $('float').querySelectorAll('.pop').forEach(p => p.remove()); $('menu').classList.add('gone'); setTimeout(() => { if (!inMenu) $('menu').hidden = true; }, 420); $('game').hidden = false; $('scorePanel').hidden = true; $('scoreBtn').setAttribute('aria-expanded', 'false');
-    document.querySelectorAll('.list').forEach(l => { l.innerHTML = ''; }); insets(); store.set('save', S); const game = S, go = Scene.load(S, intro); refresh();
+    document.querySelectorAll('.list').forEach(l => { l.innerHTML = ''; }); Scene.showLedges(true); insets(); store.set('save', S); const game = S, go = Scene.load(S, intro); refresh();
     if (!opts.seen) { opts.seen = true; store.set('opts', opts); help(); } await go; if (S !== game || inMenu) return; busy = false; refresh();
   }
   const begin = (cavern, seed) => enter(UG.newGame(cavern, seed), true);
@@ -284,7 +289,7 @@
   $('undoBtn').onclick = undo; $('dumpBtn').onclick = dump; $('endBtn').onclick = endTurn; $('turnL').onclick = () => Scene.rotate(-1); $('turnR').onclick = () => Scene.rotate(1); $('toMenu').onclick = openMenu;
   $('helpBtn').onclick = $('menuHelp').onclick = help; $('continueBtn').onclick = resume; $('soundBtn').onclick = () => { opts.sound = !opts.sound; toggles(); Sound.play('click'); }; $('musicBtn').onclick = () => { opts.music = !opts.music; toggles(); };
   $('scoreBtn').onclick = () => { const p = $('scorePanel'); p.hidden = !p.hidden; $('scoreBtn').setAttribute('aria-expanded', !p.hidden); };
-  document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => { tab = b.dataset.tab; refresh(); }; });
+  document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => { tab = b.dataset.tab; refresh(); const r = tab === 'held' && document.querySelector('#held .ready'); if (r) r.scrollIntoView({ block: 'nearest', inline: 'center' }); }; });
   $('help').addEventListener('click', e => { if (e.target === $('help')) $('help').close(); }); $('end').addEventListener('cancel', e => e.preventDefault());
   addEventListener('keydown', onKey); addEventListener('resize', insets); toggles(); openMenu();
   window.UGApp = { get state() { return S; }, get busy() { return busy; }, get inMenu() { return inMenu; } };

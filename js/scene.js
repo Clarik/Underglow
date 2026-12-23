@@ -41,8 +41,8 @@
     stone: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, flatShading: true }),
     soft: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }),
     glow: new T.MeshBasicMaterial({ vertexColors: true }),
-    crystal: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.12, flatShading: true, emissive: '#ff7a14', emissiveIntensity: 0.42 }),
-    water: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.1, emissive: '#0b6f7d', emissiveIntensity: 0.5 }),
+    crystal: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, flatShading: true, emissive: '#ff7a14', emissiveIntensity: 0.42 }),
+    water: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0, emissive: '#0b6f7d', emissiveIntensity: 0.5 }),
     ghost: new T.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.5, roughness: 0.6, emissive: '#6b6590', emissiveIntensity: 0.35, depthWrite: false })
   };
   M.water.onBeforeCompile = sh => {
@@ -178,7 +178,7 @@
   }
 
   /* ---------- module state ---------- */
-  let renderer, scene, camera, composer, bloom, sparks, motes, board, row, handGroup, webGroup, ghost, hooks = {}, box;
+  let keyLight, renderer, scene, camera, composer, bloom, sparks, motes, board, row, handGroup, webGroup, ghost, hooks = {}, box;
   let tiles = {}, ledges = [], hand = [], selected = -1, centre = new T.Vector3(), glowRing;
   const view = { d: 24, dGoal: 24, ox: 0, oy: 0, oxGoal: 0, oyGoal: 0, rot: 0, rotGoal: 0, zGoal: 7, shake: 0, mx: 0, my: 0, sink: 0, sinkGoal: 0 };
   let insets = { l: 0, r: 0, t: 0, b: 0 }, calm = false, tweens = [], gen = 0, running = false, last = 0, quality = 2, slow = 0, lockQuality = false;
@@ -199,25 +199,34 @@
     for (let i = 0; i < 4; i++) { const h = .7 + R() * 1.5; parts.push([new T.ConeGeometry(.34 + R() * .2, h, 5), mat4((R() - .5) * .8, -.2 - h / 2, (R() - .5) * .8, 1, Math.PI, R() * 3), mix('#2d2748', '#41386a', R())]); }
     const m = new T.Mesh(merge(parts), M.stone); m.receiveShadow = true; m.castShadow = true; return m;
   }
-  function ringMesh(colour, inner = .84, outer = .97) {
+  function ringMesh(colour, inner = .885, outer = .96) {
     const m = new T.Mesh(new T.RingGeometry(inner, outer, 6, 1, Math.PI / 6), new T.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
     m.rotation.x = -Math.PI / 2; m.position.y = .05; m.visible = false; return m;
   }
   function backdrop() {
     const g = new T.Group(), R = UG.rng('cavern walls'), parts = [], lights = [];
-    for (let i = 0; i < 150; i++) {
-      const a = R() * TAU, r = 19 + R() * 24, down = R() < .5, h = 6 + R() * 17, w = 1.2 + R() * 3.4, y = down ? 17 + R() * 5 - h / 2 : -15 - R() * 5 + h / 2;
-      parts.push([new T.ConeGeometry(w, h, 6), mat4(Math.sin(a) * r, y, Math.cos(a) * r - 4, 1, down ? Math.PI : 0, R() * 3), mix('#2c2558', '#1d3f5e', R())]);
-      if (!down && R() < .75) for (let j = 0; j < 3; j++) lights.push([new T.SphereGeometry(.09 + R() * .14, 8, 6), mat4(Math.sin(a) * r + (R() - .5) * w * 1.5, y + h * (R() * .4 - .1), Math.cos(a) * r - 4 + w * .7), ['#ff7fb0', '#6fe8e0', '#ffc06a'][Math.floor(R() * 3)], 1.5]);
+    const spire = (h, w, down) => {
+      const prof = []; let x = w;
+      for (let i = 0; i <= 9; i++) { prof.push(new T.Vector2(Math.max(.02, x * (1 - (i / 9) ** 1.35) + (i < 9 ? (R() - .5) * w * .16 : 0)), h * i / 9)); }
+      const geo = new T.LatheGeometry(prof, 11), p = geo.attributes.position, turn = R() * TAU;
+      for (let i = 0; i < p.count; i++) { const an = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + .13 * Math.sin(an * 3 + turn) + .08 * Math.sin(an * 5 + p.getY(i)); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
+      geo.computeVertexNormals(); if (down) geo.rotateX(Math.PI); return geo;
+    };
+    for (let i = 0; i < 120; i++) {
+      const down = i % 5 < 2, an = down ? Math.PI + (R() - .5) * 2.4 : R() * TAU, r = down ? 20 + R() * 22 : 16 + R() * 26, x = Math.sin(an) * r * 1.25, z = Math.cos(an) * r - 3;
+      const h = down ? 7 + R() * 12 : 9 + R() * 13, w = down ? .8 + R() * 1.5 : 1.3 + R() * 2.4, y = down ? 15 + R() * 5 : -21 - R() * 4;
+      parts.push([spire(h, w, down), mat4(x, y, z), mix('#2f2a5e', '#1b4560', R())]);
+      if (!down && R() < .6) for (let j = 0; j < 4; j++) { const s = .05 + R() * .08, yy = y + h * (.3 + R() * .5); lights.push([new T.SphereGeometry(s, 8, 6), mat4(x + (R() - .5) * w * 1.3, yy, z + w * .7), ['#ff7fb0', '#6fe8e0', '#ffc06a'][i % 3], 1.2]); }
     }
-    g.add(new T.Mesh(merge(parts), M.stone), new T.Mesh(merge(lights), M.glow));
+    g.add(new T.Mesh(merge(parts), M.soft), new T.Mesh(merge(lights), M.glow));
+    [[-13, -20, 4, '#17a0a8', 26], [12, -21, -6, '#7a3fb0', 24], [2, -22, 10, '#12808f', 30], [-22, -18, -14, '#a83a78', 20], [20, -20, 10, '#1b7f96', 22]].forEach(([x, y, z, c, s]) => { const m = new T.Sprite(new T.SpriteMaterial({ map: halo(), color: c, transparent: true, opacity: .3, blending: T.AdditiveBlending, depthWrite: false, fog: false })); m.position.set(x, y, z); m.scale.setScalar(s); g.add(m); });
     const sky = new T.Mesh(new T.SphereGeometry(70, 24, 16), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false,
       vertexShader: 'varying float y; void main(){ y=normalize(position).y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: 'varying float y; void main(){ vec3 a=vec3(.004,.05,.07),b=vec3(.016,.012,.05),c=vec3(.03,.018,.075); gl_FragColor=vec4(y<0.?mix(b,a,smoothstep(.45,1.,-y)):mix(b,c,y),1.); }' }));
+      fragmentShader: 'varying float y; void main(){ vec3 a=vec3(.006,.026,.05),b=vec3(.016,.012,.05),c=vec3(.03,.018,.075); gl_FragColor=vec4(y<0.?mix(b,a,smoothstep(.45,1.,-y)):mix(b,c,y),1.); }' }));
     g.add(sky);
     const beam = canvasTexture(128, (x, s) => { const l = x.createLinearGradient(0, 0, 0, s); l.addColorStop(0, 'rgba(255,255,255,.55)'); l.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = l; x.fillRect(0, 0, s, s); const w = x.createLinearGradient(0, 0, s, 0); w.addColorStop(0, '#000'); w.addColorStop(.5, 'rgba(0,0,0,0)'); w.addColorStop(1, '#000'); x.globalCompositeOperation = 'source-over'; x.fillStyle = w; x.fillRect(0, 0, s, s); });
     g.userData.beams = [[-7, -9, 5, .3], [3, -12, 7, -.12], [9, -8, 4, -.34]].map(([x, z, w, tilt], i) => {
-      const m = new T.Mesh(new T.PlaneGeometry(w, 26), new T.MeshBasicMaterial({ map: beam, color: '#8fa8ff', transparent: true, opacity: .12, blending: T.AdditiveBlending, depthWrite: false, fog: false }));
+      const m = new T.Mesh(new T.PlaneGeometry(w, 26), new T.MeshBasicMaterial({ map: beam, color: '#8fa8ff', transparent: true, opacity: .16, blending: T.AdditiveBlending, depthWrite: false, fog: false }));
       m.position.set(x, 5, z); m.rotation.z = tilt; m.userData.i = i; g.add(m); return m;
     });
     return g;
@@ -247,7 +256,7 @@
     Object.assign(key.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 2, far: 40 });
     const rim = new T.DirectionalLight('#ff7fb5', 1.1); rim.position.set(9, 5, -10);
     const under = new T.PointLight('#27c4cf', 60, 30, 1.6); under.position.set(0, -6, 2);
-    scene.add(key, rim, under);
+    keyLight = key; scene.add(key, rim, under);
     scene.userData.back = backdrop(); scene.add(scene.userData.back);
     board = new T.Group(); row = new T.Group(); handGroup = new T.Group(); webGroup = new T.Group(); board.add(webGroup);
     sparks = makeSparks(1600); motes = makeMotes(); glowRing = ringMesh('#fff3c9', .74, .86);
@@ -277,7 +286,7 @@
       front = Math.max(front, z); pts.push([x - .9, 0, z], [x + .9, 0, z], [x, 1.7, z - .5], [x, 0, z + 1]);
     }
     view.zGoal = front + 3.05;
-    for (const x of [-6, 6]) pts.push([x, -.3, view.zGoal + 1.35], [x, .9, view.zGoal]);
+    if (row.visible) for (const x of [-6, 6]) pts.push([x, -.3, view.zGoal + 1.35], [x, .9, view.zGoal]);
     const safeW = Math.max(120, w - insets.l - insets.r) / w * 2, safeH = Math.max(120, h - insets.t - insets.b) / h * 2;
     const cam = camera.clone(); cam.clearViewOffset(); cam.updateProjectionMatrix();
     let lo = 6, hi = 90, bb;
@@ -340,7 +349,10 @@
     for (let j = 0; j < 5; j++) { const h = .6 + R() * 1.2; parts.push([new T.ConeGeometry(.4, h, 5), mat4((R() - .5) * 1.2, -.3 - h / 2, (R() - .5) * 1.1, 1, Math.PI, R() * 3), mix('#2d2748', '#41386a', R())]); }
     const slab = new T.Mesh(merge(parts), M.stone); slab.receiveShadow = true;
     const cracks = [];
-    for (let j = 0; j < 7; j++) { const a = j / 7 * TAU + R() * .5, r = .55 + R() * .3; cracks.push([new T.BoxGeometry(.045, .02, .75), mat4(Math.sin(a) * r, .035, Math.cos(a) * r, 1, 0, a + (R() - .5) * .9), '#ff5a36', 1.5]); }
+    for (let j = 0; j < 6; j++) {
+      let an = j / 6 * TAU + R() * .6, r = .18 + R() * .15;
+      for (let n = 0; n < 4; n++) { const an2 = an + (R() - .5) * .75, r2 = Math.min(1.16, r + .2 + R() * .12), x1 = Math.sin(an) * r, z1 = Math.cos(an) * r, x2 = Math.sin(an2) * r2, z2 = Math.cos(an2) * r2, l = Math.hypot(x2 - x1, z2 - z1); cracks.push([new T.BoxGeometry(.045 - n * .007, .02, l + .03), mat4((x1 + x2) / 2, .038, (z1 + z2) / 2, 1, 0, Math.atan2(x2 - x1, z2 - z1)), '#ff5a36', 1.6]); an = an2; r = r2; }
+    }
     const crack = new T.Mesh(merge(cracks), new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0 }));
     const hit = new T.Mesh(new T.CylinderGeometry(1.45, 1.45, 1.7, 9)); hit.visible = false; hit.position.y = .5; hit.userData.ledge = i;
     g.add(slab, crack, hit);
@@ -486,6 +498,7 @@
     const t = tiles[k]; ghost = piece(m, true); ghost.userData.k = k; ghost.position.y = .05 + height(t.stack) - (m === 'cap' && t.stack.length ? .1 : 0); t.g.add(ghost);
     glowRing.visible = true; glowRing.material.opacity = .8; t.g.add(glowRing);
   }
+  function showLedges(v) { row.visible = handGroup.visible = v; }
   function danger(i) { ledges.forEach((l, j) => { if (l) l.danger = j === i ? 1 : 0; }); }
   function pulse(keys, colour) {
     keys.forEach((k, i) => wait(i * .03).then(() => { if (!tiles[k]) return; impulse(k, 1.7); sparks.emit(world(k, height(tiles[k].stack)), { n: 8, colour, speed: .9, up: 2.4, life: .9, size: .09, gravity: 1 }); }));
@@ -552,7 +565,7 @@
     }
     for (const k in tiles) {
       const t = tiles[k]; t.v += (-t.y * 130 - t.v * 9) * dt; t.y += t.v * dt; t.g.position.y = t.rise + t.y * .55;
-      const o = t.ring.material; o.opacity += ((t.want ? .5 + Math.sin(now * 3.4 + t.home.x) * .16 : 0) - o.opacity) * soft(12); t.ring.visible = o.opacity > .01;
+      const o = t.ring.material; o.opacity += ((t.want ? (t.stack.length ? .95 : .34) + Math.sin(now * 3.4 + t.home.x) * .1 : 0) - o.opacity) * soft(12); t.ring.visible = o.opacity > .01;
       if (t.orb) { const u = t.orb.userData; t.orb.position.y = u.base + Math.sin(now * 1.5 + u.phase) * .07; u.h.material.opacity = .42 + Math.sin(now * 2 + u.phase) * .1; }
     }
     webGroup.children.forEach((m, i) => { m.material.opacity = .6 + Math.sin(now * 2.2 + i) * .3; });
@@ -574,22 +587,27 @@
     const w = box.clientWidth, h = box.clientHeight;
     aim(camera, view.d, calm ? 0 : (view.pmx = lerp(view.pmx || 0, view.mx, soft(3))), calm ? 0 : (view.pmy = lerp(view.pmy || 0, view.my, soft(3))));
     if (view.shake > .004) { camera.position.x += rr(-1, 1) * view.shake; camera.position.y += rr(-1, 1) * view.shake; }
+    scene.fog.near = view.d + 5; scene.fog.far = view.d + 40; // the haze starts behind the floor, however far back we sit
     camera.setViewOffset(w, h, view.ox, view.oy, w, h); camera.updateMatrixWorld();
-    scene.userData.back.userData.beams.forEach((b, i) => { b.material.opacity = .1 + Math.sin(now * .4 + i * 2) * .04; });
+    scene.userData.back.userData.beams.forEach((b, i) => { b.material.opacity = .15 + Math.sin(now * .4 + i * 2) * .06; });
     sparks.step(dt); hooks.frame && hooks.frame();
   }
   const render = () => (quality > 0 ? composer.render() : renderer.render(scene, camera));
   function loop(t) {
     if (!running) return; requestAnimationFrame(loop);
     const real = (t - last) / 1000; last = t; if (real <= 0) return;
-    update(Math.min(real, .05)); render();
-    // Step down if the machine cannot keep up: first the resolution, then the glow
-    if (!lockQuality && real < .5) { slow = real > .034 ? slow + 1 : Math.max(0, slow - 1); if (slow > 50 && quality > 0) { quality--; slow = 0; resize(); } }
+    // Short steps keep the motion true to the clock even when frames are slow
+    for (let left = Math.min(real, .3); left > 0; left -= .04) update(Math.min(left, .04));
+    render();
+    // Step down if the machine cannot keep up: first the resolution, then the glow and shadows
+    if (lockQuality || quality === 0 || document.hidden || real > 4) return;
+    slow = real > .034 ? slow + (real > .1 ? 8 : 1) : Math.max(0, slow - 1);
+    if (slow > 50) { quality--; slow = 0; if (!quality) keyLight.castShadow = false; resize(); }
   }
   /** Tests: stop the clock and move it by hand. */
   const pause = () => { running = false; };
-  async function advance(sec, step = 1 / 40) { for (let t = 0; t < sec; t += step) { update(step); await null; await null; await null; await null; } render(); }
+  async function advance(sec, draw = true, step = 1 / 30) { for (let t = 0; t < sec; t += step) { update(step); await null; await null; await null; await null; } if (draw) render(); else scene.updateMatrixWorld(true); }
 
-  root.UGScene = { init, load, draft, select, place, dump, settle, endTurn, highlight, setGhost, danger, pulse, finale, screen, ledgeScreen, handScreen, rotate, setInsets, resize, pause, advance, wait, DUST,
+  root.UGScene = { init, load, draft, select, place, dump, settle, endTurn, highlight, setGhost, danger, showLedges, pulse, finale, screen, ledgeScreen, handScreen, rotate, setInsets, resize, pause, advance, wait, DUST,
     setCalm: v => { calm = v; }, isIdle: () => !tweens.length, get quality() { return quality; } };
 })(window);
