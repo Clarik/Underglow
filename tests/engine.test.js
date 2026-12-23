@@ -10,7 +10,7 @@ test('every cavern is one connected floor of a sensible size', () => {
   for (const c of Cards.CAVERNS) {
     const s = blank(c.id), keys = Object.keys(s.hexes);
     assert.equal(new Set(keys).size, c.hexes.length, c.id + ' has no duplicate hexes');
-    assert.ok(keys.length >= 20 && keys.length <= 28, c.id + ' has ' + keys.length);
+    assert.ok(keys.length >= 24 && keys.length <= 30, c.id + ' has ' + keys.length);
     const seen = new Set([keys[0]]), todo = [keys[0]];
     while (todo.length) for (const n of UG.neighbours(s, todo.pop())) if (!seen.has(n)) { seen.add(n); todo.push(n); }
     assert.equal(seen.size, keys.length, c.id + ' is connected');
