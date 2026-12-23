@@ -9,8 +9,14 @@ const say = m => console.log(`[${cavern} ${size}] ${m}`);
   const ctx = await b.newContext({ viewport: { width, height }, offline: true }), p = await ctx.newPage(), bad = [];
   p.on('pageerror', e => bad.push(e.stack.slice(0, 400))); p.on('console', m => m.type() === 'error' && bad.push(m.text())); p.on('request', r => { if (/^https?:/.test(r.url())) bad.push('network: ' + r.url()); });
   await p.goto(pathToFileURL(path.join(__dirname, '..', 'index.html')).href + '?hq'); await p.evaluate(() => UGScene.pause());
-  const go = s => p.evaluate(x => UGScene.advance(x), s), shot = async n => { if (shots) await p.screenshot({ path: path.join(shots, `${cavern}-${width}-${n}.png`) }); };
+  const go = s => p.evaluate(x => UGScene.advance(x, false), s), shot = async n => { if (shots) await p.evaluate(() => UGScene.advance(0)); if (shots) await p.screenshot({ path: path.join(shots, `${cavern}-${width}-${n}.png`) }); };
   const fail = m => { bad.push(m); };
+  if (cavern === 'live') { // no pausing: the real clock, stepping quality down on a slow machine
+    await b.close(); const b2 = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }), q = await b2.newPage({ viewport: { width, height } });
+    q.on('pageerror', e => bad.push(e.stack.slice(0, 300))); await q.goto(pathToFileURL(path.join(__dirname, '..', 'index.html')).href); await q.waitForTimeout(1500); await q.click('[data-cavern=fault]'); await q.click('#helpOk'); await q.waitForFunction(() => !UGApp.busy, null, { timeout: 40000 });
+    const at = await q.evaluate(() => UGScene.ledgeScreen(0, .3)); await q.mouse.click(at.x, at.y); await q.waitForTimeout(1500); if (!(await q.evaluate(() => UGApp.state.drafted))) bad.push('live: draft did nothing');
+    const lvl = await q.evaluate(() => UGScene.quality); say(`${bad.length ? 'FAILED' : 'ok'}: runs on the real clock, quality level ${lvl}`); bad.forEach(e => say('  ' + e)); await b2.close(); process.exit(bad.length ? 1 : 0);
+  }
   await go(3); await shot('menu');
   await p.click(`[data-cavern=${cavern}]`); await go(.3); await shot('help'); await p.click('#helpOk'); await go(3.2);
   const st = () => p.evaluate(() => ({ s: UGApp.state, busy: UGApp.busy, open: UG.openCount(UGApp.state), score: UG.score(UGApp.state).total }));
@@ -42,7 +48,8 @@ const say = m => console.log(`[${cavern} ${size}] ${m}`);
     if (s.turn === 8) await shot('mid');
     await p.click('#endBtn'); await go(s.turn === 3 ? .6 : .1); if (s.turn === 3) await shot('crumble'); await go(2.6); ({ s } = await st());
   }
-  if (!s.over) fail('the game never ended'); await go(1); await shot('scoring'); await go(12); await shot('end');
+  if (!s.over) { fail('the game never ended'); say('FAILED on turn ' + s.turn); bad.forEach(e => say('  ' + e)); await shot('stuck'); await b.close(); process.exit(1); }
+  await go(1); await shot('scoring'); await go(12); await shot('end');
   const end = await p.evaluate(() => ({ open: document.getElementById('end').open, shown: Number(document.querySelector('#end .total b').textContent), real: UG.score(UGApp.state).total, best: localStorage.getItem('underglow.best'), save: localStorage.getItem('underglow.save') }));
   if (!end.open || end.shown !== end.real) fail('end screen: ' + JSON.stringify(end)); if (!end.best || end.save) fail('best score or save not handled: ' + JSON.stringify(end));
   await p.click('#again'); await go(3); if ((await st()).s.turn !== 1) fail('new deal did not start'); await p.click('#toMenu'); await go(1); if (!(await p.isVisible('#continueBtn'))) fail('no continue button'); await p.click('#continueBtn'); await go(3); if ((await st()).busy) fail('continue left the game busy');
