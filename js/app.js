@@ -17,7 +17,7 @@
   /* ---------- cards ---------- */
   function card(id, n, extra) {
     const c = Cards.byId[id], el = document.createElement('div');
-    el.className = 'card ' + (extra || ''); el.style.setProperty('--glow', Art.glow(id)); el.dataset.id = id;
+    el.className = 'card ' + (extra || ''); el.style.setProperty('--glow', Art.glow(id)); el.dataset.id = id; el.dataset.n = n;
     el.innerHTML = `<button class="body"><span class="art">${Art.svg(id)}</span><span class="habitat">${Draw.habitat(id)}</span><span class="foot"><span class="name">${c.name}</span><span class="pips">${c.pts.map((p, i) => `<span class="pip${i < n ? ' on' : i === n ? ' next' : ''}">${p}</span>`).join('')}</span></span></button>`;
     el.firstChild.setAttribute('aria-label', `${c.name}. ${Draw.describe(id)}. Points: ${c.pts.join(', ')}. ${n} settled.`);
     const show = () => { if (hoverCard !== id) { hoverCard = id; hints(); } }, hide = () => { if (hoverCard === id) { hoverCard = null; hints(); } };
@@ -25,16 +25,32 @@
     el.addEventListener('focusin', () => { if (el.firstChild.matches(':focus-visible')) show(); }); el.addEventListener('focusout', hide);
     return el;
   }
+  const enterCard = (id, n) => { const el = card(id, 0, 'enter'); el.style.animationDelay = n * 70 + 'ms'; return el; };
   const sigs = new WeakMap();
   function fill(list, i, sig, make) {
     const old = list.children[i]; if (old && sigs.get(old) === sig) return old;
     const el = make(); sigs.set(el, sig); if (old) { if (old.dataset.id === hoverCard) hoverCard = null; old.replaceWith(el); } else list.append(el); return el;
   }
   const slot = text => { const d = document.createElement('div'); d.className = 'slot'; d.textContent = text; return d; };
-  function renderCards() {
-    const m = $('market').querySelector('.list'), h = $('held').querySelector('.list');
+  const spots = () => { const out = {}; for (const e of $('held').querySelectorAll('.card')) out[e.dataset.id] = { e, r: e.getBoundingClientRect(), n: +e.dataset.n }; return out; };
+  /** Followed cards slide to their new places, cards that leave fade away, and a newly lit number jumps. */
+  function glide(old) {
+    if (calmQuery.matches) return; const now = spots(), soft = 'cubic-bezier(.2,.9,.25,1)';
+    for (const id in now) {
+      const a = old[id], b = now[id]; if (!a) continue; const dx = a.r.left - b.r.left, dy = a.r.top - b.r.top;
+      if (a.r.width && b.r.width && Math.abs(dx) + Math.abs(dy) > 2) b.e.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 420, easing: soft });
+      if (b.n > a.n) [...b.e.querySelectorAll('.pip.on')].pop().animate([{ transform: 'scale(1)' }, { transform: 'scale(1.9)', offset: .3 }, { transform: 'scale(1)' }], { duration: 620, delay: 180, easing: 'ease-out' });
+    }
+    for (const id in old) if (!now[id] && old[id].r.width) {
+      const { e, r } = old[id], g = e.cloneNode(true); g.classList.remove('ready', 'enter', 'choosing'); g.classList.add('flying'); g.inert = true; Object.assign(g.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); document.body.append(g);
+      g.animate([{ transform: 'none', opacity: 1 }, { transform: 'translate(26px,-12px) scale(.94)', opacity: 0 }], { duration: 380, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}).then(() => g.remove());
+    }
+  }
+  let heldSig = '';
+  function renderCards(quiet) {
+    const m = $('market').querySelector('.list'), h = $('held').querySelector('.list'), sig = S.held.map(c => c.id + c.n).join(), old = !quiet && sig !== heldSig ? spots() : null; let fresh = 0; heldSig = sig;
     S.market.forEach((id, i) => {
-      const el = fill(m, i, 'm' + id, () => (id ? card(id, 0, 'enter') : slot(S.over ? '' : S.deck.length ? 'Another comes next turn' : 'No more creatures')));
+      const el = fill(m, i, 'm' + id, () => (id ? enterCard(id, fresh++) : slot(S.over ? '' : S.deck.length ? 'Another comes next turn' : 'No more creatures')));
       if (id) { el.firstChild.disabled = S.took || S.over; el.firstChild.onclick = () => take(i); }
     });
     for (let i = 0; i < UG.HOLD; i++) {
@@ -51,7 +67,7 @@
     $('recallBtn').title = 'Spend an ember: four new creatures, and one more call this turn. Cannot be undone.';
     $('done').innerHTML = S.done.map(c => { const all = c.n >= Cards.byId[c.id].pts.length; return `<span class="${all ? 'full' : ''}" style="--glow:${Art.glow(c.id)}" title="${nameOf(c.id)}: ${all ? 'card finished' : 'let go'}, ${plural(UG.cardPoints(c), 'point')}">${Art.svg(c.id)}</span>`; }).join('');
     document.querySelectorAll('#tabs button').forEach(b => { b.setAttribute('aria-pressed', b.dataset.tab === tab); b.classList.toggle('hot', b.dataset.tab === 'held' && !S.over && readyCards().length > 0); });
-    $('market').classList.toggle('off', tab !== 'market'); $('held').classList.toggle('off', tab !== 'held');
+    $('market').classList.toggle('off', tab !== 'market'); $('held').classList.toggle('off', tab !== 'held'); if (old) glide(old);
   }
 
   /* ---------- score, facts and wishes ---------- */
@@ -65,9 +81,10 @@
   const tally = (by, rules) => '<table class="tally">' + CATS.filter(c => c[0] !== 'dust' || by.dust).map(([k, n, r]) => `<tr data-cat="${k}"><td>${catIcon(k)}</td><td>${n}${rules ? `<small>${r}</small>` : ''}</td><td>${by[k]}</td></tr>`).join('') + '</table>';
   function renderScore() {
     const sc = UG.score(S), from = shown, to = sc.total, el = $('score'), t0 = performance.now(), c = cavernOf(S), n = UG.stars(S), open = UG.openCount(S); shown = to;
+    if (to > from && !calmQuery.matches) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.16)', offset: .35 }, { transform: 'scale(1)' }], { duration: 480, easing: 'ease-out' });
     if (from === to) el.textContent = to;
     else (function tick(t) { if (shown !== to) return; const u = Math.min(1, Math.max(0, (t - t0) / 450)); el.textContent = Math.round(from + (to - from) * u); if (u < 1) requestAnimationFrame(tick); })(t0);
-    $('starRow').innerHTML = starsHtml(n); $('nextStar').textContent = n < 3 ? `next star at ${c.stars[n]}` : 'all three stars';
+    if ($('starRow').dataset.n !== String(n)) { const more = n > Number($('starRow').dataset.n || 9); $('starRow').innerHTML = starsHtml(n); $('starRow').dataset.n = n; if (more && !calmQuery.matches) $('starRow').children[n - 1].animate([{ transform: 'scale(.2) rotate(-70deg)' }, { transform: 'scale(1.7)', offset: .6 }, { transform: 'none' }], { duration: 700, easing: 'ease-out' }); } $('nextStar').textContent = n < 3 ? `next star at ${c.stars[n]}` : 'all three stars';
     $('scoreBtn').title = 'Where the points come from'; $('scoreBtn').setAttribute('aria-label', `Score ${to}, ${n} of 3 stars. Show where the points come from.`);
     $('scorePanel').innerHTML = tally(sc.by, true) + '<p class="keys">Point at a line to see it on the floor.</p>';
     $('scorePanel').querySelectorAll('tr').forEach(r => { r.onpointerenter = () => Scene.highlight(sc.parts.filter(p => p.cat === r.dataset.cat && p.pts > 0).flatMap(p => p.keys), Scene.DUST[r.dataset.cat] || '#fff3c9'); r.onpointerleave = hints; });
@@ -113,8 +130,8 @@
     Scene.danger(first, then);
   }
   function refresh(quiet) {
-    if (sel >= S.hand.length) sel = S.hand.length - 1; Scene.select(sel); cursor = -1; armed = false; clearTimeout(autoTimer);
-    renderCards(); const list = renderScore(); if (quiet) wished = new Set(list.filter(w => w.met).map(w => w.id)); else checkWishes(list); promptNow(); hints();
+    if (sel >= S.hand.length) sel = S.hand.length - 1; Scene.select(sel); cursor = -1; armed = false; seen = ''; doomHalf = 0; clearTimeout(autoTimer);
+    renderCards(quiet); const list = renderScore(); if (quiet) wished = new Set(list.filter(w => w.met).map(w => w.id)); else checkWishes(list); promptNow(); hints();
     const done = S.drafted && !S.hand.length, end = $('endBtn'); $('undoBtn').disabled = busy || !past.length; $('dumpBtn').hidden = !S.hand.length || S.over;
     end.textContent = S.over ? 'Results' : done && UG.finishing(S) ? 'Finish' : 'End turn'; end.disabled = S.over ? !results : busy || !done;
     $('holdBtn').innerHTML = `Hold it ${flame}`; $('holdBtn').hidden = !UG.canProp(S); $('holdBtn').title = 'Spend an ember: nothing crumbles this turn'; $('doom').classList.toggle('held', S.propped); $('doom').firstElementChild.textContent = S.propped ? 'Held this turn' : 'Crumbles next';
@@ -130,9 +147,14 @@
     d.animate([{ transform: x + ' scale(.3)', opacity: 0 }, { transform: x + ' translateY(-14px) scale(1.25)', opacity: 1, offset: .2 }, { transform: x + ' translateY(-26px) scale(1)', opacity: 1, offset: .7 }, { transform: x + ' translateY(-54px)', opacity: 0 }], { duration: 1300, delay, easing: 'ease-out', fill: 'both' }).finished.then(() => d.remove(), () => d.remove());
   }
   const signed = n => (n > 0 ? '+' + n : n < 0 ? '−' + -n : '0');
-  let label = null;
-  function setLabel(html, at) { if (!html) { if (label) label.hidden = true; return; } if (!label) { label = document.createElement('div'); label.className = 'tip'; $('float').append(label); } label.hidden = false; if (label.html !== html) { label.html = html; label.innerHTML = html; } label.at = at; moveLabel(); }
-  function moveLabel() { if (!label || label.hidden) return; const p = label.at(); if (!p) return; const half = label.offsetWidth / 2 + 6; label.style.transform = `translate(${Math.min(innerWidth - half, Math.max(half, p.x))}px,${Math.max(100, p.y)}px) translate(-50%,-150%)`; }
+  let label = null, seen = '', doomHalf = 0; // seen: what the label already explains
+  function setLabel(html, at) {
+    seen = ''; if (!html) { if (label) label.hidden = true; return; } if (!label) { label = document.createElement('div'); label.className = 'tip'; $('float').append(label); }
+    if (label.hidden && !calmQuery.matches) label.animate([{ opacity: 0 }, { opacity: 1 }], 140); label.hidden = false; if (label.html !== html) { label.html = html; label.innerHTML = html; label.half = 0; } label.at = at; moveLabel();
+  }
+  /** Write a transform only when it changes. */
+  const moveTo = (el, x) => { if (el.at_ !== x) { el.at_ = x; el.style.transform = x; } };
+  function moveLabel() { if (!label || label.hidden) return; const p = label.at(); if (!p) return; const half = label.half = label.half || label.offsetWidth / 2 + 6; moveTo(label, `translate(${Math.min(innerWidth - half, Math.max(half, p.x)).toFixed(1)}px,${Math.max(100, p.y).toFixed(1)}px) translate(-50%,-150%)`); }
   /** Say what a hex holds, what it scores and why. */
   function explain(k) {
     const h = S.hexes[k], n = h.stack.length, m = UG.top(h); if (!n) return '';
@@ -142,6 +164,7 @@
     else if (m === 'amber') { const kinds = pts - (n === 2 ? 2 : 0); why = `${plural(kinds, 'kind')} around it${n === 2 ? ', 2 for being raised' : ''}`; }
     return `${NAMES[m]}${high}: ${pts}${why ? `<em>${why}</em>` : ''}${h.light ? `<br><em class="own">Home of the ${nameOf(h.light)}</em>` : ''}`;
   }
+  function tell(k) { if (seen !== 'tell' + k) { setLabel(explain(k), () => Scene.screen(k)); seen = 'tell' + k; } }
   function flyEmber(from) {
     const to = $('emberCount'); if (!to || !from || calmQuery.matches) return; const r = to.getBoundingClientRect(), d = document.createElement('div'); d.className = 'pop'; d.innerHTML = flame; $('float').append(d); const w = Math.max(60, innerWidth);
     d.animate([{ transform: `translate(${from.x}px,${from.y}px) scale(.4)`, opacity: 0 }, { transform: `translate(${from.x}px,${from.y - 60}px) scale(2.200)`, opacity: 1, offset: .3 }, { transform: `translate(${(from.x + r.left) / 2}px,${Math.min(from.y, r.top) + 40}px) scale(1.600)`, opacity: 1, offset: .7 }, { transform: `translate(${Math.min(w, r.left)}px,${r.top}px) scale(1)`, opacity: 1 }], { duration: 1100, delay: 500, easing: 'ease-in-out', fill: 'both' }).finished.catch(() => {}).then(() => { d.remove(); const e = $('emberCount'); if (e) e.animate([{ transform: 'scale(1.700)' }, { transform: 'none' }], 300); });
@@ -157,8 +180,8 @@
     if (!free() || !S.hand[sel]) return; const m = S.hand[sel], i = sel;
     if (!UG.canPlace(S, m, k)) return say(S.hexes[k].light ? 'A creature lives there. Nothing more can go on top.' : RULE[m], true);
     const before = UG.score(S), game = S; act(() => UG.place(S, i, k)); const after = UG.score(S), diff = after.total - after.by.wishes - before.total + before.by.wishes;
-    sel = S.hand.length ? Math.min(i, S.hand.length - 1) : -1; setLabel(null); const go = Scene.place(i, k); refresh(); await Scene.wait(.46);
-    if (diff && S === game && !inMenu) pop(Scene.screen(k), signed(diff), diff > 0 ? '#fff3c9' : '#ff9d8a'); await go;
+    sel = S.hand.length ? Math.min(i, S.hand.length - 1) : -1; setLabel(null); const go = Scene.place(i, k); refresh(); await go;
+    if (diff && S === game && !inMenu) pop(Scene.screen(k), signed(diff), diff > 0 ? '#fff3c9' : '#ff9d8a');
   }
   async function dump() { if (!free() || !S.hand.length) return; const i = Math.max(0, sel), at = Scene.handScreen(i); act(() => UG.dump(S, i)); pop(at, '−1', '#ff9d8a'); Sound.play('undo'); const go = Scene.dump(i); sel = S.hand.length ? Math.min(i, S.hand.length - 1) : -1; refresh(); await go; }
   function take(i) {
@@ -181,8 +204,8 @@
   }
   async function settle(i, k) {
     const id = S.held[i].id, before = UG.score(S), game = S, r = act(() => UG.settle(S, i, k)), after = UG.score(S), diff = after.total - after.by.wishes - before.total + before.by.wishes; choosing = -1; hoverCard = null; setLabel(null);
-    const go = Scene.settle(k, r.spot.cells, id, UG.clone(S)); refresh(); Scene.highlight([]); await Scene.wait(.55); if (S !== game || inMenu) return;
-    const at = Scene.screen(k); at.y -= 62; pop(at, signed(diff), Art.glow(id)); if (r.full) { pop(Scene.screen(k, .2), `${nameOf(id)} finished`, Art.glow(id), 350); flyEmber(Scene.screen(k)); Sound.play('ember'); } await go;
+    const go = Scene.settle(k, r.spot.cells, id, UG.clone(S)); refresh(); Scene.highlight([]); await go; if (S !== game || inMenu) return;
+    const at = Scene.screen(k); at.y -= 62; pop(at, signed(diff), Art.glow(id)); if (r.full) { pop(Scene.screen(k, .2), `${nameOf(id)} finished`, Art.glow(id), 350); flyEmber(Scene.screen(k)); Sound.play('ember'); }
   }
   function hold() { if (!free() || !UG.canProp(S)) return; act(() => UG.prop(S)); Sound.play('ember'); Scene.hold(); refresh(); say('The ledges will hold this turn.'); }
   function recall() { if (!free() || !UG.canRecall(S)) return; UG.recall(S); past = []; hoverCard = null; store.set('save', S); Sound.play('ember'); $('market').querySelector('.list').innerHTML = ''; refresh(); say('Four new callers. You can call one more this turn.'); }
@@ -193,7 +216,10 @@
     const ev = UG.endTurn(S), game = S; past = []; choosing = -1; sel = -1; pin = ev.over ? null : pin; hoverCard = null; busy = true; setLabel(null); const rec = ev.over ? record() : null; if (!ev.over) store.set('save', S); if (phone()) tab = 'market'; refresh();
     await Scene.endTurn(ev, S); if (S !== game || inMenu) return; busy = false; if (ev.over) return finish(ev.why, rec); refresh();
   }
-  function undo() { if (busy || !past.length || inMenu || S.over) return; S = JSON.parse(past.pop()); store.set('save', S); sel = S.hand.length ? 0 : -1; choosing = -1; hoverCard = null; setLabel(null); Sound.play('undo'); Scene.load(S); refresh(true); }
+  const floorOf = s => JSON.stringify([s.hexes, s.ledges, s.hand, s.propped]);
+  function undo() {
+    if (busy || !past.length || inMenu || S.over) return; const was = floorOf(S); S = JSON.parse(past.pop()); store.set('save', S); sel = S.hand.length ? 0 : -1; choosing = -1; hoverCard = null; setLabel(null); Sound.play('undo'); if (floorOf(S) !== was) Scene.rewind(S); refresh(true);
+  }
 
   /* ---------- the end ---------- */
   /** Write the result down at once, so closing the page during the count loses nothing. */
@@ -216,7 +242,7 @@
       const colour = Scene.DUST[cat] || '#fff3c9'; Scene.highlight(parts.flatMap(p => p.keys), colour); parts.forEach(p => { Scene.pulse(p.keys, colour); if (p.keys.length) pop(Scene.screen(p.keys[0]), signed(p.pts), colour); });
       Sound.play('count', n++); say(`${name}: ${sc.by[cat]}`); await Scene.wait(.8);
     }
-    if (!live()) return; Scene.highlight([]); Scene.finale(); say(''); results = true; refresh(true); if (!$('end').open) $('end').showModal(); n = 0;
+    if (!live()) return; Scene.highlight([]); Scene.finale(); Scene.sway(.12); say(''); results = true; refresh(true); if (!$('end').open) $('end').showModal(); n = 0;
     for (const row of $('endBody').querySelectorAll('tr')) { if (!live()) return; const v = sc.by[row.dataset.cat]; sum += v; row.lastChild.textContent = v; $('endBody').querySelector('.total b').textContent = sum; if (v) { Sound.play('count', n++); await Scene.wait(.13); } }
     for (let i = 1; i <= rec.stars; i++) { await Scene.wait(.3); if (!live()) return; $('endBody').querySelector('.stars').innerHTML = starsHtml(i); Sound.play('star', i); }
   }
@@ -239,12 +265,12 @@
   function tips() {
     if (tipNow && !tipNow.when()) { opts.seenTips[tipNow.id] = 1; saveTips(); tipNow = null; }
     const on = opts.tips && free(); if (!on) tipNow = null; else if (!tipNow) tipNow = TIPS.find(t => !opts.seenTips[t.id] && t.when()) || null;
-    $('tipBox').hidden = !tipNow; if (tipNow) { $('tipBox').firstElementChild.textContent = tipNow.text; moveTip(); }
+    $('tipBox').hidden = !tipNow; if (tipNow) { const b = $('tipBox'); if (b.now !== tipNow.id) { b.now = tipNow.id; b.firstElementChild.textContent = tipNow.text; b.w = 0; b.firstElementChild.parentElement.animate([{ opacity: 0 }, { opacity: 1 }], 260); } moveTip(); } else $('tipBox').now = '';
   }
   function moveTip() {
-    if (!tipNow || $('tipBox').hidden) return; const p = tipNow.at(); if (!p) return; const b = $('tipBox'), w = b.offsetWidth, h = b.offsetHeight; let x = p.x - w / 2, y = p.y - h - 16;
+    if (!tipNow || $('tipBox').hidden) return; const p = tipNow.at(); if (!p) return; const b = $('tipBox'); if (!b.w) { b.w = b.offsetWidth; b.h = b.offsetHeight; } const { w, h } = b; let x = p.x - w / 2, y = p.y - h - 16;
     if (p.r && !phone() && (p.r.left < 300 || p.r.right > innerWidth - 300) && p.r.height > 90) { x = p.r.left < innerWidth / 2 ? p.r.right + 12 : p.r.left - w - 12; y = p.r.top + 20; } else if (p.below) y = p.y;
-    b.style.transform = `translate(${Math.round(Math.min(innerWidth - w - 8, Math.max(8, x)))}px,${Math.round(Math.min(innerHeight - h - 8, Math.max(8, y)))}px)`;
+    moveTo(b, `translate(${Math.round(Math.min(innerWidth - w - 8, Math.max(8, x)))}px,${Math.round(Math.min(innerHeight - h - 8, Math.max(8, y)))}px)`);
   }
 
   /* ---------- menu and starting ---------- */
@@ -263,12 +289,12 @@
     inMenu = true; busy = false; clearTimeout(autoTimer); tipNow = null; $('tipBox').hidden = true; setLabel(null); $('game').hidden = true; $('menu').hidden = false; $('menu').classList.remove('gone'); $('scorePanel').hidden = true; $('scoreBtn').setAttribute('aria-expanded', 'false');
     const best = store.get('best', {}) || {}, saved = UG.restore(store.get('save', null)); $('continueBtn').hidden = !(saved && !saved.over); if (saved) $('continueBtn').textContent = `Continue ${cavernOf(saved).name}, turn ${saved.turn}`;
     $('caverns').innerHTML = ''; for (const c of Cards.CAVERNS) { const b = document.createElement('button'), r = best[c.id]; b.className = 'cavern'; b.dataset.cavern = c.id; b.innerHTML = `${Draw.cavernMap(c)}<strong>${c.name}</strong><span>${c.note}</span><span class="best"><span class="stars">${starsHtml(r ? r.stars : 0)}</span>${r ? 'Best ' + r.score : `First star at ${c.stars[0]}`}</span>`; b.onclick = () => begin(c.id, $('daily').checked ? today() : fresh()); $('caverns').append(b); }
-    Scene.showLedges(false); insets(); Scene.load(demo(), true); Scene.danger(-1); Scene.highlight([]);
+    Scene.showLedges(false); Scene.sway(.16); insets(); Scene.load(demo(), true); Scene.danger(-1); Scene.highlight([]);
   }
   async function enter(state) {
     Sound.start(); clearTimeout(autoTimer); S = state; past = []; sel = S.hand.length ? 0 : -1; choosing = -1; shown = UG.score(S).total; tab = 'market'; hoverLedge = -1; hoverCard = pin = null; results = false; inMenu = false; busy = true;
-    if ($('end').open) $('end').close(); setLabel(null); $('float').querySelectorAll('.pop').forEach(p => p.remove()); $('menu').classList.add('gone'); setTimeout(() => { if (!inMenu) $('menu').hidden = true; }, 420); $('game').hidden = false; $('scorePanel').hidden = true; $('scoreBtn').setAttribute('aria-expanded', 'false');
-    document.querySelectorAll('.list').forEach(l => { l.innerHTML = ''; }); Scene.showLedges(true); insets(); store.set('save', S); const game = S, go = Scene.load(S, true); refresh(true);
+    if ($('end').open) $('end').close(); setLabel(null); $('float').querySelectorAll('.pop').forEach(p => p.remove()); $('menu').classList.add('gone'); setTimeout(() => { if (!inMenu) $('menu').hidden = true; }, 620); $('game').hidden = false; $('scorePanel').hidden = true; $('scoreBtn').setAttribute('aria-expanded', 'false');
+    document.querySelectorAll('.list').forEach(l => { l.innerHTML = ''; }); Scene.showLedges(true); Scene.sway(0); insets(); store.set('save', S); const game = S, go = Scene.load(S, true); refresh(true);
     await go; if (S !== game || inMenu) return; busy = false; refresh(true);
   }
   const begin = (cavern, seed) => enter(UG.newGame(cavern, seed));
@@ -276,29 +302,31 @@
 
   /* ---------- wiring ---------- */
   function onHover(at) {
-    if (!free()) { Scene.setGhost(null); if (at && at.type === 'hex' && S && S.over && !inMenu && explain(at.k)) setLabel(explain(at.k), () => Scene.screen(at.k)); else setLabel(null); return false; }
+    if (!free()) { Scene.setGhost(null); if (at && at.type === 'hex' && S && S.over && !inMenu) tell(at.k); else setLabel(null); return false; }
     const was = hoverLedge; hoverLedge = at && at.type === 'ledge' && !S.drafted ? at.i : -1; if (was !== hoverLedge) hints();
     if (at && at.type === 'hex' && choosing >= 0) { setLabel(null); return UG.habitats(S, S.held[choosing].id).some(h => h.home === at.k); }
     if (at && at.type === 'hex' && S.hand[sel] && UG.canPlace(S, S.hand[sel], at.k)) { preview(at.k); return true; }
     Scene.setGhost(null);
-    if (at && at.type === 'hex' && S.hexes[at.k].stack.length) { setLabel(explain(at.k), () => Scene.screen(at.k)); return false; }
+    if (at && at.type === 'hex' && S.hexes[at.k].stack.length) { tell(at.k); return false; }
     if (hoverLedge >= 0 && S.ledges[hoverLedge]) { const i = hoverLedge; setLabel(S.ledges[i].p.map(m => NAMES[m]).join(', '), () => Scene.ledgeScreen(i, 1.7)); return true; }
     setLabel(null); return !!at && at.type === 'hand';
   }
   function preview(k) {
+    if (seen === 'try' + k) return;
     const m = S.hand[sel], c = UG.clone(S), a = UG.score(S); Scene.setGhost(m, k); UG.place(c, sel, k); const b = UG.score(c), d = b.total - b.by.wishes - a.total + a.by.wishes, notes = [];
     const homes = S.held.filter(h => UG.habitats(c, h.id).length > UG.habitats(S, h.id).length).map(h => nameOf(h.id)); if (homes.length) notes.push(`${homes.join(' and ')} could settle`);
     S.wishes.forEach(id => { if (UG.wish(c, id).met && !UG.wish(S, id).met) notes.push('meets a wish'); if (!UG.wish(c, id).met && UG.wish(S, id).met) notes.push('breaks a wish'); });
     if (pin && !homes.length) { const p = planFor(pin.id, pin.home), cell = p && p.cells.find(x => x.k === k); if (cell && cell.need[0] === m) notes.push(`fits the ${nameOf(pin.id)}`); else if (cell && cell.need.length) notes.push(`blocks the ${nameOf(pin.id)} here`); }
-    setLabel(`${signed(d)}${notes.length ? `<em>${notes.join(', ')}</em>` : ''}`, () => Scene.screen(k, 2.2));
+    setLabel(`${signed(d)}${notes.length ? `<em>${notes.join(', ')}</em>` : ''}`, () => Scene.screen(k, 2.2)); seen = 'try' + k;
   }
   function onTap(at) {
     if (!free()) return; if (at.type === 'ledge') return S.drafted ? undefined : draft(at.i); if (at.type === 'hand') return choose(at.i);
     if (choosing >= 0) { if (UG.habitats(S, S.held[choosing].id).some(h => h.home === at.k)) return settle(choosing, at.k); choosing = -1; return refresh(); }
-    if (S.hand[sel]) return place(at.k); if (S.hexes[at.k].stack.length) return setLabel(explain(at.k), () => Scene.screen(at.k)); if (!S.drafted) say('Take a cluster first.', true);
+    if (S.hand[sel]) return place(at.k); if (S.hexes[at.k].stack.length) return tell(at.k); if (!S.drafted) say('Take a cluster first.', true);
   }
   function onFrame() {
-    moveLabel(); moveTip(); const d = $('doom'); if (!S || inMenu) return; const i = S.over || busy ? -1 : UG.crumbling(S, S.drafted ? undefined : hoverLedge); d.hidden = i < 0; if (i >= 0) { const p = Scene.ledgeScreen(i, -.2, 1.45), half = d.offsetWidth / 2 + 4; d.style.transform = `translate(${Math.min(innerWidth - half, Math.max(half, p.x))}px,${p.y}px) translate(-50%,-10%)`; }
+    moveLabel(); moveTip(); const d = $('doom'); if (!S || inMenu) return; const i = S.over || busy ? -1 : UG.crumbling(S, S.drafted ? undefined : hoverLedge); if (d.hidden !== i < 0) d.hidden = i < 0; if (i < 0) return;
+    const p = Scene.ledgeScreen(i, -.2, 1.45), half = doomHalf = doomHalf || d.offsetWidth / 2 + 4; moveTo(d, `translate(${Math.min(innerWidth - half, Math.max(half, p.x)).toFixed(1)}px,${p.y.toFixed(1)}px) translate(-50%,-10%)`);
   }
   function onKey(ev) {
     if (document.querySelector('dialog[open]')) return; if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); return undo(); } if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
@@ -321,6 +349,6 @@
   click('tipOk', () => { if (tipNow) opts.seenTips[tipNow.id] = 1; tipNow = null; saveTips(); tips(); }); click('tipOff', () => { opts.tips = false; tipNow = null; saveTips(); tips(); });
   click('scoreBtn', () => { const p = $('scorePanel'); p.hidden = !p.hidden; $('scoreBtn').setAttribute('aria-expanded', !p.hidden); hints(); });
   document.querySelectorAll('#tabs button').forEach(b => { b.onclick = () => { tab = b.dataset.tab; refresh(true); const r = tab === 'held' && document.querySelector('#held .ready'); if (r) r.scrollIntoView({ block: 'nearest', inline: 'center' }); }; });
-  addEventListener('keydown', onKey); addEventListener('resize', insets); Panels.apply(); openMenu();
+  addEventListener('keydown', onKey); addEventListener('resize', () => { doomHalf = 0; if (label) label.half = 0; $('tipBox').w = 0; insets(); }); Panels.apply(); openMenu();
   window.UGApp = { get state() { return S; }, get busy() { return busy; }, get inMenu() { return inMenu; }, get tip() { return tipNow && tipNow.id; } };
 })();

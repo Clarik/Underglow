@@ -10,7 +10,8 @@ run(async () => {
   }
   const { p, bad, go, say, shot, state, check, finish, width } = await open({ size, shots, name: cavern, storage: { opts: { tips: false } } });
   await go(2); await shot('menu'); await p.click(`[data-cavern=${cavern}]`); await go(3);
-  let s = await state(), settled = 0; await shot('start');
+  const same = async when => { await go(1.2); const d = await p.evaluate(() => UGScene.differs(UGApp.state)); check(!d.length, `turn ${s.turn}, ${when}: ${d.slice(0, 4).join('; ')}`); }; // the scene must show exactly what the rules say
+  let s = await state(), settled = 0, undone = false; await shot('start');
   while (!s.over && s.turn < 40) {
     const plan = await p.evaluate(() => { const s = UGApp.state, i = s.turn % 4; return { i, at: UGScene.ledgeScreen(i, .3), take: s.held.length < 4 }; });
     if (plan.take) { if (width <= 900) await p.click('[data-tab=market]'); await p.click(`#market .list > :nth-child(${1 + s.turn % 4}) .body`); }
@@ -31,8 +32,12 @@ run(async () => {
       if (await p.$('.card.choosing')) { await p.keyboard.press('ArrowRight'); await p.keyboard.press('Enter'); } if (!settled) { await go(.75); await shot('settle'); } await go(1.1); s = await state();
       if (check(Object.values(s.hexes).filter(h => h.light).length === lit + 1, `turn ${s.turn}: settling did nothing`)) settled++; else break;
     }
+    await same('before ending');
+    if (s.turn === 5 && !undone) { // take the whole turn back, in the middle of its last movement, and play it again
+      undone = true; for (let i = 0; i < 12 && !(await p.isDisabled('#undoBtn')); i++) { await p.click('#undoBtn'); await go(i % 2 ? .1 : .5); } s = await state(); check(!s.drafted && s.turn === 5, 'undoing a whole turn'); await same('after undoing'); continue;
+    }
     if (s.turn === 7) { await p.mouse.move(5, 300); await go(.5); if (width > 900) await p.hover('#held .card .body'); await go(.5); await shot('mid'); }
-    await p.click('#endBtn'); if (s.turn === 3) { await go(.35); await shot('crumble'); } await go(1.7); s = await state();
+    await p.click('#endBtn'); if (s.turn === 3) { await go(.35); await shot('crumble'); } await go(1.7); s = await state(); if (!s.over) await same('new turn');
   }
   if (!s.over) { check(false, 'the game never ended, stopped on turn ' + s.turn); await shot('stuck'); return finish('stopped'); }
   await go(1.2); await shot('scoring'); await go(11); await shot('end');
