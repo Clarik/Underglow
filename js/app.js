@@ -339,6 +339,7 @@
   /* ---------- wiring ---------- */
   function onHover(at) {
     if (!free()) { Scene.setGhost(null); if (at && at.type === 'hex' && S && S.over && !inMenu) tell(at.k); else setLabel(null); return false; }
+    if (choosing < 0) cursor = -1; // the pointer now says where the piece is shown, not the arrow keys
     const was = hoverLedge; hoverLedge = at && at.type === 'ledge' && !S.drafted ? at.i : -1; if (was !== hoverLedge) hints();
     if (at && at.type === 'hex' && choosing >= 0) { setLabel(null); return UG.habitats(S, S.held[choosing].id).some(h => h.home === at.k); }
     if (at && at.type === 'hex' && S.hand[sel] && UG.canPlace(S, S.hand[sel], at.k)) { preview(at.k); return true; }

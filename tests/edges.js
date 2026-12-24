@@ -99,6 +99,11 @@ const CASES = {
     const touch = (type, id, at) => p.evaluate(([t, i, q]) => { document.querySelector('#stage canvas').dispatchEvent(new PointerEvent(t, { pointerId: i, pointerType: 'touch', clientX: q.x, clientY: q.y, isPrimary: i === 1, button: 0, bubbles: true })); }, [type, id, at]), low = q => ({ x: q.x, y: q.y + 56 });
     await touch('pointerdown', 1, a); await touch('pointermove', 1, low(one)); await go(.1); await touch('pointerdown', 2, two); await go(.05); await touch('pointerup', 2, two); await go(.1); let t = await state(); check(t.hand.length === 3, 'the second finger placed a piece');
     await touch('pointermove', 1, low(one)); await go(.1); await touch('pointerup', 1, low(one)); await go(1); t = await state(); check(t.hexes[spots[2]].stack.join() === 'spring', 'the first finger did not finish its drag: ' + t.hexes[spots[2]].stack); await rest('after both'); await finish('a second finger is ignored');
+  },
+  /** Arrow keys choose a hex, then the mouse points at another: Enter must place where the piece is shown. */
+  async mixed() {
+    const s = deal(); UG.draft(s, 0); s.hand = ['moss', 'moss', 'moss']; const { p, state, check, finish, go, hex } = await table('mixed', s), open = Object.keys(s.hexes).filter(k => !s.hexes[k].stack.length); await p.keyboard.press('ArrowRight'); const at = await hex(open[6]); await p.mouse.move(at.x, at.y); await go(.2); await p.keyboard.press('Enter'); await go(1); const t = await state();
+    check(!t.hexes[open[0]].stack.length || t.hexes[open[6]].stack.length, `the ghost was on ${open[6]}, but Enter used ${open[0]}`); await finish('Enter goes with what is shown');
   }
 };
 
