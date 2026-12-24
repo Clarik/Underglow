@@ -54,8 +54,8 @@ const CASES = {
   },
   /** Say the right reason when the game is about to end. */
   async reasons() {
-    const bag = placed(deal()); bag.took = true; bag.bag.length = 3; const { p, text, check, finish, go, resume } = await table('reasons', bag); check(/bag/i.test(await text('#prompt')), 'the bag is empty, but it says: ' + await text('#prompt'));
-    const again = async (s, want, m) => { await p.evaluate(x => localStorage.setItem('underglow.save', JSON.stringify(x)), s); await p.reload(); await p.evaluate(() => UGScene.pause()); await go(.2); await resume(); check(want.test(await text('#prompt')), `${m}, but it says: ${await text('#prompt')}`); };
+    const bag = placed(deal()); bag.took = true; bag.bag.length = 3; const { p, text, check, finish, go, resume, reload } = await table('reasons', bag); check(/bag/i.test(await text('#prompt')), 'the bag is empty, but it says: ' + await text('#prompt'));
+    const again = async (s, want, m) => { await p.evaluate(x => localStorage.setItem('underglow.save', JSON.stringify(x)), s); await reload(); await p.evaluate(() => UGScene.pause()); await go(.2); await resume(); check(want.test(await text('#prompt')), `${m}, but it says: ${await text('#prompt')}`); };
     const full = placed(deal()); full.took = true; Object.values(full.hexes).slice(2).forEach(h => { if (!h.stack.length) h.stack = ['moss']; }); await again(full, /floor is full/i, 'the floor is full');
     const plot = Plots.LIST.find(x => (x.rules || {}).event && x.rules.event.kind === 'cave'), cave = placed(UG.begin(plot)); cave.took = true; cave.held = []; cave.omen.turn = 1; Object.keys(cave.hexes).filter(k => !cave.hexes[k].stack.length && k !== cave.omen.k).slice(2).forEach(k => { cave.hexes[k].stack = ['moss']; }); await again(cave, /strike of the cave/i, 'the cave is about to end it');
     const last = deal(); last.bag.length = 3; await again(last, /last turn/i, 'a turn that starts with an empty bag is the last'); await again(deal(), /^Take a cluster\.$/, 'the first turn');
@@ -105,6 +105,12 @@ const CASES = {
     const s = deal(); UG.draft(s, 0); s.hand = ['moss', 'moss', 'moss']; const { p, state, check, finish, go, hex } = await table('mixed', s), open = Object.keys(s.hexes).filter(k => !s.hexes[k].stack.length); await p.keyboard.press('ArrowRight'); const at = await hex(open[6]); await p.mouse.move(at.x, at.y); await go(.2); await p.keyboard.press('Enter'); await go(1); const t = await state();
     check(!t.hexes[open[0]].stack.length || t.hexes[open[6]].stack.length, `the ghost was on ${open[6]}, but Enter used ${open[0]}`); await finish('Enter goes with what is shown');
   },
+  /** The graphics driver may drop everything, for example after sleep. The picture must come back. */
+  async graphics() {
+    const { p, check, finish, go, rest, ledge, state } = await table('graphics', deal()); const look = async () => { await p.evaluate(() => UGScene.advance(0)); return p.evaluate(() => new Promise(r => { UGScene.advance(0).then(() => { const c = document.querySelector('#stage canvas'), d = document.createElement('canvas'); d.width = 64; d.height = 40; const x = d.getContext('2d'); x.drawImage(c, 0, 0, 64, 40); const v = x.getImageData(0, 0, 64, 40).data; let n = 0; for (let i = 0; i < v.length; i += 4) n += v[i] + v[i + 1] + v[i + 2]; r(Math.round(n / 7680)); }); })); };
+    const before = await look(); await p.evaluate(() => { const g = document.querySelector('#stage canvas').getContext('webgl2'); window.lost = g.getExtension('WEBGL_lose_context'); window.lost.loseContext(); }); await p.waitForTimeout(300); await ledge(1); await go(1); check((await state()).drafted, 'still playable meanwhile'); await p.click('#undoBtn'); await go(2);
+    await p.evaluate(() => window.lost.restoreContext()); await p.waitForTimeout(500); await go(1); const after = await look(); check(before > 5 && Math.abs(after - before) < before * .15, `brightness ${before} before, ${after} after`); await rest('after'); await finish(`the picture comes back after the graphics are lost (${before}, ${after})`);
+  },
   /** Help opened during the final count must not hang over the next game. */
   async overlap() {
     const s = placed(deal()); s.took = true; s.bag.length = 3; const { p, check, finish, go, state } = await table('overlap', s); await p.click('#endBtn'); await go(1); await p.click('#helpBtn'); await go(12); check(await p.evaluate(() => document.getElementById('end').open), 'results open');
@@ -112,14 +118,14 @@ const CASES = {
   },
   /** Saved data can be damaged, or come from another version. The menu must always open, and good data must survive. */
   async damaged() {
-    const { p, bad, check, finish, go, state } = await table('damaged', null), done = placed(deal()); done.took = true; done.bag.length = 3; done.done = [{ id: 'olm', n: 2 }];
-    const load = async (name, data, cont) => { const was = bad.length; await p.evaluate(d => { localStorage.clear(); for (const k in d) localStorage.setItem('underglow.' + k, typeof d[k] === 'string' ? d[k] : JSON.stringify(d[k])); }, data); await p.reload(); await p.evaluate(() => window.UGScene && UGScene.pause()); await p.waitForTimeout(50); const seen = await p.evaluate(() => ({ caverns: document.querySelectorAll('#caverns .cavern').length, more: !document.getElementById('continueBtn').hidden, odd: /undefined|NaN|null/.test(document.getElementById('menu').innerText) })); check(seen.caverns > 3 && !seen.odd && seen.more === !!cont && bad.length === was, `${name}: ${JSON.stringify(seen)}`); };
+    const { p, bad, check, finish, go, state, reload } = await table('damaged', null), done = placed(deal()); done.took = true; done.bag.length = 3; done.done = [{ id: 'olm', n: 2 }];
+    const load = async (name, data, cont) => { const was = bad.length; await p.evaluate(d => { localStorage.clear(); for (const k in d) localStorage.setItem('underglow.' + k, typeof d[k] === 'string' ? d[k] : JSON.stringify(d[k])); }, data); await reload(); await p.evaluate(() => window.UGScene && UGScene.pause()); await p.waitForTimeout(50); const seen = await p.evaluate(() => ({ caverns: document.querySelectorAll('#caverns .cavern').length, more: !document.getElementById('continueBtn').hidden, odd: /undefined|NaN|null/.test(document.getElementById('menu').innerText) })); check(seen.caverns > 3 && !seen.odd && seen.more === !!cont && bad.length === was, `${name}: ${JSON.stringify(seen)}`); };
     await load('a damaged save', { save: Object.assign(UG.clone(deal()), { cavern: 'nowhere' }) });
     for (const x of ['7', '{"cradle":5,"olm":"x","crowns":{"stars":"x"}}']) {
       await load('records ' + x, { best: x, guide: x, scen: x, opts: x, save: done }, true); await p.click('#menuGuide'); await p.keyboard.press('Escape'); await p.click('#scenBtn'); await p.keyboard.press('Escape'); await p.click('#continueBtn'); await go(2.5); await p.click('#endBtn'); await go(14); check(await p.evaluate(() => document.getElementById('end').open), 'no results with records ' + x);
     }
     await load('odd settings', { opts: { sfx: 900, music: -4, graphics: 'x', seenTips: 'no' } }); check(await p.evaluate(() => UGPanels.opts.sfx <= 1 && UGPanels.opts.music >= 0), 'volumes stay in range'); await p.click('[data-cavern=cradle]'); await go(3); if (await p.isVisible('#tipOk')) await p.click('#tipOk');
-    await p.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }); }); await p.reload(); await p.evaluate(() => UGScene.pause()); await p.click('[data-cavern=cradle]'); await go(3); await p.keyboard.press('1'); await go(1); check((await state()).drafted, 'playable when storage is blocked'); await finish('opens and plays with damaged, foreign or blocked storage');
+    await p.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }); }); await reload(); await p.evaluate(() => UGScene.pause()); await p.click('[data-cavern=cradle]'); await go(3); await p.keyboard.press('1'); await go(1); check((await state()).drafted, 'playable when storage is blocked'); await finish('opens and plays with damaged, foreign or blocked storage');
   },
   /** No music from a tab that is not on show, and sound comes back by itself afterwards. */
   async quiet() {

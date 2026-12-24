@@ -1,7 +1,8 @@
 /* A monkey at the page: fast random clicks, double clicks, drags, held keys, dialogs, resizes and reloads, with hardly a pause between them.
  * Whatever it does there must be no error, and once things are at rest the scene, the cards and the save must match the rules.
+ * It starts with a game that is nearly over, because the end is where most can go wrong, and then goes on to new ones.
  * node tests/monkey.js [seed] [WxH] [seconds] [scenario id or -] [calm] */
-const { open, run } = require('./page.js'), UG = require('../js/engine.js'), Cards = require('../js/cards.js');
+const { open, run } = require('./page.js'), UG = require('../js/engine.js'), Cards = require('../js/cards.js'), Plots = require('../js/scenarios.js');
 const [seed = '1', size = '1280x800', secs = '30', plot = '-', calm] = process.argv.slice(2);
 
 /** Runs in the page: everything that is out of step with the rules, once nothing moves any more. */
@@ -29,9 +30,18 @@ const point = ([kind, r]) => {
   return at && at.x > 0 && at.y > 0 && at.x < innerWidth && at.y < innerHeight ? at : { x: r * innerWidth, y: innerHeight / 2 };
 };
 
+/** A game played at random until only a few turns are left. */
+const nearlyOver = (s, any) => {
+  while (true) {
+    const was = UG.clone(s); if (s.held.length < UG.hold(s)) { const i = s.market.findIndex(Boolean); if (i >= 0) UG.takeCard(s, i); } UG.draft(s, any([0, 1, 2]) % s.ledges.length);
+    while (s.hand.length) { const spots = UG.spotsFor(s, s.hand[0]); if (spots.length) UG.place(s, 0, any(spots)); else UG.dump(s, 0); for (let i = s.held.length - 1; i >= 0; i--) { const h = UG.habitats(s, s.held[i].id); if (h.length) UG.settle(s, i, h[0].home); } }
+    if (UG.finishing(s) || UG.endTurn(s).over) return was; if (UG.openCount(s) < 9) return s;
+  }
+};
+
 run(async () => {
   const rand = UG.rng('monkey' + seed), any = l => l[Math.floor(rand() * l.length)], log = [], opts = { tips: rand() < .5, autoEnd: rand() < .4, fast: rand() < .3 };
-  const { p, bad, go, state, check, finish, width, height } = await open({ size, calm: !!calm, name: 'monkey ' + seed, storage: { opts } });
+  const save = nearlyOver(plot === '-' ? UG.newGame(any(Cards.CAVERNS).id, seed) : UG.begin(Plots.byId[plot], seed), any), { p, bad, go, state, check, finish, reload, width, height } = await open({ size, calm: !!calm, name: 'monkey ' + seed, storage: { opts, save } });
   const begin = async () => {
     if (plot === '-') await p.click(`[data-cavern=${any(Cards.CAVERNS).id}]`);
     else { await p.click('#scenBtn'); await p.click(`[data-scene=${plot}]`); await p.click('#sceneGo'); }
@@ -64,16 +74,18 @@ run(async () => {
     },
     menu: async () => { await press('#toMenu'); await go(any([0, .3])); if (!await p.evaluate(() => UGApp.inMenu)) return; if (await p.isVisible('#continueBtn')) await p.click('#continueBtn', { clickCount: any([1, 2]) }); else await begin(); },
     reload: async () => {
-      const was = await state(); await p.reload(); await p.evaluate(() => UGScene.pause()); await go(.2); if (was.over) return begin();
-      if (!check(await p.isVisible('#continueBtn'), 'nothing to continue after a reload')) return; await p.click('#continueBtn'); check(JSON.stringify(await state()) === JSON.stringify(was), 'a reload lost something');
+      const was = await state(), kept = await p.evaluate(() => localStorage.getItem('underglow.save')); if (!was.over) check(kept === JSON.stringify(was), 'the save was already behind'); await reload(); await p.evaluate(() => UGScene.pause()); await go(.2); if (was.over) return begin();
+      if (!check(await p.isVisible('#continueBtn'), 'nothing to continue after a reload')) return; await p.click('#continueBtn'); const now = await state(), flat = (o, at = '') => (o && typeof o === 'object' ? Object.entries(o).flatMap(([k, v]) => flat(v, `${at}/${k}`)) : [`${at}=${o}`]), a = flat(was), b = flat(now), odd = a.filter(x => !b.includes(x)).concat('now', b.filter(x => !a.includes(x)));
+      check(odd.length === 1 || (opts.autoEnd && now.turn === was.turn + 1), `a reload changed turn ${was.turn}: ${odd.join(' ').slice(0, 500)}`); // with autoEnd the turn may end meanwhile
     }
   };
   const often = { ledge: 18, good: 28, hex: 8, hover: 8, drag: 16, turn: 4, key: 10, place: 12, held: 4, call: 16, follow: 14, letgo: 4, end: 18, undo: 6, dump: 2, hold: 2, recall: 2, tabs: 4, bits: 4, panel: 4, size: 2, menu: 1, reload: 1 };
   const bag = Object.entries(often).flatMap(([k, n]) => Array(n).fill(k)), until = Date.now() + secs * 1000; let games = 0, checks = 0, moves = 0;
-  await go(1); await begin();
+  await go(1); await p.click('#continueBtn'); await go(2.5);
   while (Date.now() < until && !bad.length) {
     for (let i = 0; i < 12 && !bad.length; i++) { const a = any(bag); log.push(a); await DO[a](); moves++; await go(any([0, 0, .05, .1, .4])); }
-    await p.mouse.move(3, height - 3); await p.setViewportSize({ width, height }); await p.evaluate(() => document.querySelectorAll('dialog[open]').forEach(d => d.close())); await p.keyboard.press('Escape'); await go(4.5); await p.waitForTimeout(700); checks++; // cards fly on the browser's own clock
+    if (await p.evaluate(() => UGApp.inMenu)) { await p.evaluate(() => document.querySelectorAll('dialog[open]').forEach(d => d.close())); if (await p.isVisible('#continueBtn')) await p.click('#continueBtn'); else await begin(); } // it can reach the menu with Tab and Enter
+    await p.mouse.move(3, height - 3); await p.setViewportSize({ width, height }); await p.evaluate(() => document.querySelectorAll('dialog[open]').forEach(d => d.close())); await p.keyboard.press('Escape'); await go(4.5); await p.waitForFunction(() => !document.querySelector('body > .card'), null, { timeout: 5000 }).catch(() => {}); checks++; // cards fly on the browser's own clock
     bad.push(...await p.evaluate(audit));
     if (!(await state()).over) continue;
     games++; await go(12); if (await p.isVisible('#same')) await p.click(any(['#same', '#leave'])); await go(1);
