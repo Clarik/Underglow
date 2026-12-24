@@ -101,6 +101,7 @@ button:disabled { opacity: .42; cursor: default; }
 .wish em { font-style: normal; color: var(--soft); font-variant-numeric: tabular-nums; }
 .wish.met { border-color: var(--lamp); color: var(--lamp); }
 .wish.met em { color: inherit; }
+.wish.broken { border-color: #a8493f; color: #ffb3a0; }
 .wish.fresh { animation: pop .5s cubic-bezier(.2, 1.8, .4, 1); }
 .lantern { width: 18px; height: 18px; fill: #51476f; stroke: #7d71a3; flex: none; }
 .lantern.on { fill: var(--lamp); stroke: var(--lamp); }
@@ -118,6 +119,11 @@ button:disabled { opacity: .42; cursor: default; }
 #doom button { pointer-events: auto; padding: 1px 9px 2px; font-size: 15px; font-weight: 700; background: #7d2e2b; border-color: #a8493f; }
 #doom button:hover:not(:disabled) { background: #97403a; border-color: #d8755f; }
 #game > #doom.held { background: #5a4215; color: #ffe3ad; }
+#game > #omen { left: 0; top: 0; pointer-events: none; z-index: 2; padding: 2px 9px; border-radius: 9px; font-size: 13.500px; font-weight: 700; white-space: nowrap; background: #1c1730d9; border: 1px solid var(--line); }
+#game > #omen.cave { background: #5c1f22; border-color: #a8493f; color: #ffd3c2; } #omen.spring { color: #a8f3f3; } #omen.moss { color: #cbe873; } #omen.basalt { color: #c3cdf5; } #omen.safe { color: var(--lamp); }
+#plotBtn { padding: 1px 10px 2px; font-weight: 700; color: var(--lamp); max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1360px) { #facts { gap: 13px; } #plotBtn { max-width: 148px; } #facts:has(#plotBtn) + #scoreBtn { left: 53%; } }
+@media (min-width: 901px) and (max-width: 1120px) { #plotBtn { max-width: 124px; } #facts:has(#plotBtn) + #scoreBtn { left: 58%; } }
 #game > #tipBox { left: 0; top: 0; z-index: 7; width: min(290px, 80vw); padding: 13px 15px; border-radius: 12px; background: var(--text); color: #241a33; box-shadow: 0 12px 34px #0009; font-weight: 500; line-height: 1.32; }
 #tipBox div { display: flex; gap: 6px; margin-top: 9px; }
 #tipBox button { padding: 4px 11px; font-size: 15px; }
@@ -182,6 +188,19 @@ dialog .row { margin-top: 20px; }
 @keyframes pop { from { transform: scale(.2) rotate(-50deg); } }
 .sorry { position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; padding: 30px; background: var(--ink); font-size: 20px; text-align: center; }
 
+/* ---- scenarios ---- */
+#scenBtn { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; background: #2f2438ee; border-color: #7d5f43; text-align: left; }
+#scenBtn strong { font-size: 19px; font-weight: 800; color: var(--lamp); } #scenBtn span { color: var(--soft); }
+#panel h3 small { font-weight: 500; font-size: 15px; color: var(--soft); margin-left: 6px; }
+.scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(225px, 1fr)); gap: 9px; margin-top: 7px; }
+.scene { display: grid; grid-template: auto 1fr auto / 54px 1fr; gap: 2px 11px; text-align: left; padding: 10px; border-radius: 12px; background: #221c38; }
+.scene .map { width: 54px; height: 50px; grid-row: 1 / 4; }
+.scene strong { font-weight: 800; line-height: 1.15; } .scene span { color: var(--soft); font-size: 14px; line-height: 1.25; } .scene .best { display: flex; gap: 8px; align-items: center; color: var(--text); margin-top: 3px; }
+.scene .star, .marks .star { width: 15px; height: 15px; } .scene.won { border-color: #8d6c45; }
+.brief { display: grid; grid-template-columns: 116px 1fr; gap: 20px; align-items: center; } .brief .map { width: 116px; height: 100px; } .brief p { font-size: 18px; }
+.aims, .twists, .marks { list-style: none; padding: 0; margin-top: 5px; display: grid; gap: 5px; } .aims li, .marks li { display: flex; align-items: center; gap: 9px; } .aims li { font-weight: 700; } .aims b { color: var(--rose); font-variant-numeric: tabular-nums; }
+.aims .missed { color: #ffb3a0; } #end .aims { margin: 0 0 10px; }
+
 /* ---- short desktop windows ---- */
 @media (max-height: 700px) and (min-width: 901px) { .card .body { padding: 5px 9px; } .card .name { font-size: 15px; } .pip { height: 20px; line-height: 17px; min-width: 20px; font-size: 13px; } .list { gap: 6px; } }
 @media (min-width: 901px) and (max-width: 1120px) { :root { --side: 196px; } .card .body { grid-template-columns: 62px 1fr; } .card .art { width: 60px; } .pips { gap: 2px; } .pip { min-width: 20px; height: 20px; line-height: 17px; padding: 0 2px; font-size: 13px; } .card .name { font-size: 15px; } #facts .opt { display: none; } .card.ready .name::after { content: ""; } .cards h2 button { font-size: 13.500px; padding: 3px 7px; } #bar { gap: 12px; } #bar nav button { padding: 6px 8px; font-size: 14.500px; } #caverns { grid-template-columns: 1fr 1fr; } }
@@ -197,7 +216,7 @@ dialog .row { margin-top: 20px; }
   #tabs { display: flex; gap: 4px; left: 8px; bottom: 156px; } #tabs button { padding: 4px 12px; font-size: 15px; } #tabs button[aria-pressed=true] { background: var(--text); color: var(--ink); border-color: var(--text); } #tabs .hot { border-color: var(--lamp); color: var(--lamp); }
   #game > #actions { left: 8px; right: 8px; bottom: 192px; flex-direction: column; align-items: stretch; gap: 6px; } #prompt { font-size: 16px; text-align: center; } #actions div { justify-content: center; flex-wrap: wrap; } #actions button { padding: 7px 11px; }
   #menu { justify-content: flex-start; background: linear-gradient(#110d2000 12%, #110d20cc 46%, #110d20f5); } .intro { margin-top: 24vh; } #caverns { grid-template-columns: 1fr; gap: 8px; } .cavern { padding: 10px 12px; grid-template-columns: 74px 1fr; } .cavern svg.map { width: 74px; height: 60px; }
-  .pieces { grid-template-columns: 1fr; } dialog { padding: 20px; }
+  .pieces { grid-template-columns: 1fr; } dialog { padding: 20px; } .brief { grid-template-columns: 76px 1fr; gap: 14px; } .brief .map { width: 76px; height: 70px; } #plotBtn { max-width: 132px; font-size: 14px; padding: 0 8px 1px; } #game > #omen { font-size: 13px; padding: 1px 7px; }
 }
 @media (max-width: 560px) {
   #bar { height: 74px; flex-wrap: wrap; align-content: center; gap: 2px 10px; } #facts { order: 3; flex: 0 0 100%; padding-left: 4px; } #scoreBtn { margin-right: auto; }

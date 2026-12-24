@@ -13,7 +13,7 @@
   let keyLight, renderer, scene, camera, composer, sparks, motes, fx, board, row, handGroup, webGroup, ghost = null, glowRing, box, hooks = {};
   let tiles = {}, ledges = [], hand = [], webs = {}, selected = -1, centre = V(), insets = { l: 0, r: 0, t: 0, b: 0 };
   const view = { d: 24, dGoal: 24, dV: 0, ox: 0, oxGoal: 0, oxV: 0, oy: 0, oyGoal: 0, oyV: 0, rot: 0, rotGoal: 0, rotV: 0, z: 7, zGoal: 7, zV: 0, sink: 0, sinkGoal: 0, sinkV: 0, mx: 0, my: 0, pmx: 0, pmy: 0, lift: 0, push: 0, shake: 0, sway: 0, swayGoal: 0 };
-  let calm = false, speed = 1, held = false, gap = 0, drag = null, planItems = [], planSig = '', tweens = [], gen = 0, running = false, last = 0, moved = null, stir = 0;
+  let calm = false, speed = 1, held = false, gap = 0, shelf = 4, marks = [], omen = null, drag = null, planItems = [], planSig = '', tweens = [], gen = 0, running = false, last = 0, moved = null, stir = 0;
   let quality = 3, slow = 0, settleIn = 0, lockQuality = false;
 
   /* ---------- time ---------- */
@@ -94,7 +94,7 @@
   /* ---------- loading a state ---------- */
   function clear() {
     for (const k in tiles) board.remove(tiles[k].g); for (const l of ledges) if (l) row.remove(l.g); for (const p of hand) handGroup.remove(p);
-    setPlan(null); setGhost(null); webGroup.clear(); webs = {}; tiles = {}; ledges = []; hand = []; selected = -1; drag = null;
+    setPlan(null); setGhost(null); setMarks([]); webGroup.clear(); webs = {}; tiles = {}; ledges = []; hand = []; selected = -1; drag = null;
   }
   function load(s, intro) {
     gen++; tweens.splice(0).forEach(t => t.res()); fx.clear(); clear(); settleIn = 1.2; stir = 1;
@@ -105,7 +105,7 @@
       tiles[k] = { g, home, ring, lit, wash, hit, stack: [], y: 0, yV: 0, rx: 0, rxV: 0, rz: 0, rzV: 0, rise: 0, want: 0, wantAt: 0, light: 0, orb: null, live: 0 };
       s.hexes[k].stack.forEach(m => addToTile(k, piece(m))); if (s.hexes[k].light) addOrb(k, s.hexes[k].light);
     }
-    s.ledges.forEach((l, i) => { ledges[i] = l ? makeLedge(i, l.p) : null; });
+    shelf = s.ledges.length; s.ledges.forEach((l, i) => { ledges[i] = l ? makeLedge(i, l.p) : null; });
     hand = s.hand.map(m => { const p = piece(m); toHand(p); return p; }); held = !!s.propped; gap = Math.max(0, s.ledges.findIndex(l => !l)); if (intro) view.rotGoal = view.rot = view.rotV = 0;
     layoutHand(true); drawWeb(s); view.sinkGoal = view.sink = s.drafted ? 1 : 0; fit(true);
     for (const l of ledges) if (l) l.x = ledgeX(l);
@@ -148,9 +148,9 @@
   function rest(list, base) { for (const p of list) { const u = p.userData; u.s = u.sV = u.growV = 0; u.grow = 1; if (!u.away) p.scale.setScalar(base); } }
 
   /* ---------- ledges ---------- */
-  const ledgeX = l => (l.i - 1.5) * 3 + (view.sinkGoal === 1 ? Math.sign(l.i - gap) * .85 : 0);
+  const ledgeAt = i => (i - (shelf - 1) / 2) * 3, ledgeX = l => ledgeAt(l.i) + (view.sinkGoal === 1 ? Math.sign(l.i - gap) * .85 : 0);
   function makeLedge(i, list) {
-    const g = new T.Group(), [slab, crack] = ledgeMeshes(i), hit = hitMesh('ledge'), l = { g, slab, crack, hit, i, rise: 0, hover: 0, x: (i - 1.5) * 3, y: 0, danger: 0, live: 0, turn: 0 }; hit.position.y = .5; hit.userData.ledge = i; g.add(slab, crack, hit);
+    const g = new T.Group(), [slab, crack] = ledgeMeshes(i), hit = hitMesh('ledge'), l = { g, slab, crack, hit, i, rise: 0, hover: 0, x: ledgeAt(i), y: 0, danger: 0, live: 0, turn: 0 }; hit.position.y = .5; hit.userData.ledge = i; g.add(slab, crack, hit);
     l.pieces = list.map((m, j) => { const p = piece(m); p.scale.setScalar(.7); p.position.set([-.6, .6, 0][j], .03, [.34, .34, -.62][j]); p.rotation.y = UG.rng('turn' + i + j)() * 3; p.userData.ledge = l; g.add(p); return p; }); g.position.x = l.x; row.add(g); return l;
   }
   /** A new ledge climbs out of the haze and its pieces drop onto it. */
@@ -175,13 +175,13 @@
     fx.emit(base, { n: 46, colour: '#9d8fc4', speed: 2.6, up: 1.4, life: 1.2, size: .16, radius: 1.1, gravity: 1.2 }); fx.emit(base, { n: 24, colour: '#ff8a5c', speed: 1.8, up: 2.6, life: .9, size: .07, radius: .9 }); row.remove(l.g); if (!calm) view.shake = .07; await wait(.1);
   }
   async function endTurn(ev, s) {
-    const g = gen, l = ledges[ev.crumbled]; view.sinkGoal = 0; ledges[ev.crumbled] = null; if (l) await crumble(l); if (g !== gen) return; held = false; if (ev.over) return;
+    const g = gen, l = ledges[ev.crumbled]; view.sinkGoal = 0; ledges[ev.crumbled] = null; if (l) await crumble(l); if (g !== gen) return; held = false; if (ev.event) await strike(ev.event); if (g !== gen || ev.over) return;
     await Promise.all(ev.refilled.map((i, n) => { ledges[i] = makeLedge(i, s.ledges[i].p); return arrive(ledges[i], n * .09); }));
   }
 
   /* ---------- the hand ---------- */
   function toHand(p) { const h = hitMesh('hand'); h.position.y = .35; h.userData.piece = p; p.add(h); p.userData.hit = h; p.userData.ledge = null; p.userData.away = false; handGroup.add(p); }
-  function layoutHand(now) { hand.forEach((p, i) => { const s = p.userData.slot = V(clamp((gap - 1.5) * 3, -4.1, 4.1) + (i - (hand.length - 1) / 2) * 1.75, 1.15, .1); if (now) p.position.copy(s); }); }
+  function layoutHand(now) { hand.forEach((p, i) => { const s = p.userData.slot = V(clamp(ledgeAt(gap), -4.1, 4.1) + (i - (hand.length - 1) / 2) * 1.75, 1.15, .1); if (now) p.position.copy(s); }); }
   function draft(i) {
     const l = ledges[i], g = gen; ledges[i] = null; l.crack.visible = false; view.sinkGoal = 1; gap = i; scene.updateMatrixWorld(true); handGroup.position.z = view.z;
     l.pieces.forEach((p, j) => { const from = at(p); l.g.remove(p); toHand(p); p.position.copy(from).sub(handGroup.position); p.userData.vy = 4.5 + j * .9; hand.push(p); fx.emit(from, { n: 10, colour: DUST[p.userData.m], speed: .7, up: 2.2, life: .9, gravity: .6, size: .07, drift: 1.5 }); });
@@ -253,6 +253,43 @@
     }
   }
 
+  /* ---------- scenarios: marked hexes, and what the cave does by itself ---------- */
+  const WARN = { spring: '#5fe3ea', moss: '#b4dc5c', basalt: '#7f8fe6', cave: '#ff6a4a' };
+  let markSig = '';
+  /** targets: [{ k, done }] hexes that a goal names. next: { k, kind, m, soon } the hex the cave will strike. */
+  function setMarks(targets, next) {
+    const sig = JSON.stringify([targets, next]); if (sig === markSig) return; markSig = sig; for (const x of marks) x.o.removeFromParent(); marks = []; omen = null;
+    const put = (k, o, y, opacity, beat) => { if (!tiles[k]) return; o.visible = true; o.position.y = y; o.material.opacity = 0; tiles[k].g.add(o); marks.push({ o, opacity, beat }); };
+    for (const { k, done } of targets) { put(k, ringMesh(done ? '#ffe9b0' : '#ffbf4d', .9, 1), .07, done ? 1 : .85, done ? 0 : .25); put(k, ringMesh('#ffbf4d', 0, .86), .045, done ? .1 : .2, .08); }
+    if (!next || !tiles[next.k]) return; const type = next.kind === 'cave' ? 'cave' : next.m, colour = WARN[type]; omen = { k: next.k, type, soon: next.soon, colour, covered: next.covered }; if (next.covered) return;
+    put(next.k, ringMesh(colour, .74, .84), .06, next.soon ? .95 : .55, .25); put(next.k, ringMesh(colour, 0, .86), .045, next.soon ? .3 : .16, .1);
+    if (type === 'cave') { const c = ledgeMeshes(1)[1]; c.scale.setScalar(.62); put(next.k, c, .05, next.soon ? 1 : .6, .2); }
+  }
+  /** Each frame: marks breathe, and the threatened hex shows what is coming. */
+  function omens(dt, now, soft) {
+    for (const x of marks) x.o.material.opacity += (x.opacity + Math.sin(now * (omen && omen.soon ? 5 : 2.6)) * x.beat - x.o.material.opacity) * soft(7);
+    if (!omen || omen.covered || calm || !tiles[omen.k] || Math.random() > dt * (omen.soon ? 16 : 6)) return; const { type, colour } = omen, h = height(tiles[omen.k].stack);
+    if (type === 'basalt') fx.emit(world(omen.k, 4.5), { n: 1, colour, speed: .1, up: -.4, life: 1.5, size: .07, radius: .6, gravity: 5 });
+    else if (type === 'cave') { fx.emit(world(omen.k, -.1), { n: 1, colour, speed: .4, up: .2, life: .8, size: .07, radius: .9, gravity: 5 }); if (omen.soon) tiles[omen.k].rxV += rr(-.35, .35); }
+    else fx.emit(world(omen.k, h + .05), { n: 1, colour, speed: .1, up: 1.1, life: 1.5, size: .07, radius: .6, gravity: -.2, drift: 1 });
+  }
+  /** The cave strikes its marked hex. A hex that was built on in time is safe. */
+  async function strike({ k, kind, m, hit }) {
+    const t = tiles[k], g = gen, colour = WARN[kind === 'cave' ? 'cave' : m]; if (!hit || kind !== 'cave') setMarks([], null); if (!t) return;
+    if (!hit) { const w = world(k, height(t.stack) + .3); fx.ring(V(t.home.x, height(t.stack), t.home.z), '#ffe9b0', 1.4, .6); fx.glint(w, '#ffe9b0', 2.4, .5); t.yV -= 1.4; return wait(.3); }
+    if (kind === 'cave') {
+      hooks.sound && hooks.sound('crumble'); await tween(.5, (e, u) => { if (g !== gen) return; t.g.position.x = t.home.x + Math.sin(u * 70) * .05 * u; t.g.position.z = t.home.z + Math.cos(u * 61) * .05 * u; }, { ease: E.lin }); if (g !== gen) return;
+      const w = world(k); fx.flash(w, colour, 9); fx.emit(w, { n: 40, colour: '#9d8fc4', speed: 2, up: 1.2, life: 1.1, size: .15, radius: .8, gravity: 1.4 }); fx.emit(w, { n: 16, colour, speed: 1.3, up: 2, life: .8, size: .07, radius: .7 });
+      for (const n in tiles) if (n !== k) { const o = tiles[n], dx = o.home.x - t.home.x, dz = o.home.z - t.home.z, d = Math.hypot(dx, dz); if (d < 2) { o.yV -= 1.2; o.rxV += dz * .9; o.rzV -= dx * .9; } }
+      for (const x of marks) if (x.o.parent !== t.g) x.o.removeFromParent(); marks = []; markSig = ''; omen = null; // the cracks fall with the hex
+      delete tiles[k]; scene.updateMatrixWorld(true); scene.attach(t.g); fx.fall(t.g, V(rr(-.4, .4), .6, rr(-.4, .4)), V(rr(-1.4, 1.4), rr(-.6, .6), rr(-1.4, 1.4))); if (!calm) view.shake = .06; return wait(.55);
+    }
+    const p = piece(m); addToTile(k, p); const y = p.position.y; p.userData.away = true;
+    if (m === 'basalt') { const ry = p.rotation.y; await tween(.55, (e, u) => { if (g !== gen) return; p.position.y = lerp(11, y, u * u); p.rotation.set((1 - u) * 2.2, ry, (1 - u) * 1.4); fx.emit(at(p), { n: 1, colour, speed: .3, up: .2, life: .7, size: .1, gravity: .5 }); }, { ease: E.lin }); if (g === gen) p.rotation.set(0, ry, 0); }
+    else { t.light = .7; t.wash.material.color.set(colour); await tween(.55, e => { if (g !== gen) return; p.position.y = y - .5 * (1 - e); p.scale.setScalar(.05 + .75 * e); fx.emit(world(k, .1), { n: 1, colour, speed: .5, up: 1.8, life: .8, size: .07, radius: .5, gravity: 1.5 }); }, { ease: E.out }); }
+    if (g !== gen) return; p.position.y = y; p.scale.setScalar(1); p.userData.away = false; t.live = 1.6; land(k, m, p); return wait(.45);
+  }
+
   /* ---------- hints on the floor ---------- */
   function highlight(list, colour = '#ffe9a8') {
     const on = new Set(list || []);
@@ -289,7 +326,7 @@
   /* ---------- from the scene to the page ---------- */
   const toPage = v => { v.project(camera); return { x: (v.x + 1) / 2 * box.clientWidth, y: (1 - v.y) / 2 * box.clientHeight }; };
   function screen(k, up) { const t = tiles[k]; if (!t) return null; board.updateMatrixWorld(true); return toPage(world(k, up === undefined ? height(t.stack) + .4 : up)); }
-  const ledgeScreen = (i, up = 1.5, dz = 0) => toPage(V((i - 1.5) * 3, up - view.sink * .9, view.z + dz)), handScreen = i => (hand[i] ? toPage(at(hand[i])) : null);
+  const ledgeScreen = (i, up = 1.5, dz = 0) => toPage(V(ledgeAt(i), up - view.sink * .9, view.z + dz)), handScreen = i => (hand[i] ? toPage(at(hand[i])) : null);
 
   /* ---------- input ---------- */
   const ray = new T.Raycaster(), mouse = new T.Vector2(), plane = new T.Plane(V(0, 1, 0), -1.3), spot = V(); let down = null;
@@ -337,7 +374,7 @@
         t.orb.position.y = u.base + u.y + Math.sin(now * 1.5 + u.phase) * .07; t.orb.scale.setScalar(Math.max(.01, u.size)); u.c.material.rotation = Math.sin(now * .9 + u.phase) * .05; u.h.material.opacity = .42 + Math.sin(now * 2 + u.phase) * .1; t.lit.material.opacity = .68 + Math.sin(now * 1.6 + u.phase) * .14;
       }
     }
-    let i = 0; for (const k in webs) webs[k].material.opacity = .6 + Math.sin(now * 2.2 + i++) * .3;
+    omens(dt, now, soft); let i = 0; for (const k in webs) webs[k].material.opacity = .6 + Math.sin(now * 2.2 + i++) * .3;
     for (const l of ledges) {
       if (!l) continue; const s = l.shake || (l.danger === 1 && !held && l.rise > -.1 && !calm ? .1 : 0); spring(l, 'hover', l.want && view.sinkGoal === 0 ? 1 : 0, 13, .55, dt); spring(l, 'x', ledgeX(l), 9, .8, dt); spring(l, 'y', 0, 12, .35, dt); const own = l.shake; l.shake = s; ledgePose(l, now); l.shake = own;
       if (l.live > 0) { l.live -= dt; active = true; if (l.live > 0) wobble(l.pieces, dt, .7, false); else rest(l.pieces, .7); }
@@ -370,7 +407,7 @@
   }
   /** Tests: list every way in which the scene, once at rest, differs from the state. */
   function differs(s) {
-    const bad = [], want = (ok, m) => { if (!ok) bad.push(m); }, kinds = list => list.map(p => p.userData.m).join(), still = (p, v) => want(Number.isFinite(v) && Math.abs(v) < .06, p + ' is off by ' + v);
+    const bad = Object.keys(tiles).filter(k => !s.hexes[k]).map(k => 'hex should be gone: ' + k), want = (ok, m) => { if (!ok) bad.push(m); }, kinds = list => list.map(p => p.userData.m).join(), still = (p, v) => want(Number.isFinite(v) && Math.abs(v) < .06, p + ' is off by ' + v);
     for (const k in s.hexes) {
       const h = s.hexes[k], t = tiles[k]; if (!t) { bad.push('no hex ' + k); continue; } want(kinds(t.stack) === h.stack.join(), `${k} shows ${kinds(t.stack)}, not ${h.stack}`); want(!!t.orb === !!h.light, `${k} creature`); still(k, t.g.position.y);
       let y = .03; t.stack.forEach((p, i) => { still(k + ' piece ' + i, p.position.y - y + lap(p.userData.m, i)); still(k + ' size ' + i, p.scale.y - 1); y += H[p.userData.m] - (p.userData.m === 'cap' ? .06 : 0); }); if (t.orb) still(k + ' creature', (t.orb.position.y - t.orb.userData.base) / 6);
@@ -382,6 +419,6 @@
   const pause = () => { running = false; };
   async function advance(sec, draw = true, step = 1 / 30) { for (let t = 0; t < sec; t += step) { update(step); if (hooks.frame) hooks.frame(); for (let i = 0; i < 5; i++) await null; } if (draw) render(); else scene.updateMatrixWorld(true); }
 
-  root.UGScene = { init, load, rewind, draft, select, place, dump, settle, endTurn, highlight, setGhost, setPlan, hold, setQuality, danger, showLedges, pulse, finale, screen, ledgeScreen, handScreen, rotate, setInsets, resize, pause, advance, differs, wait, DUST,
+  root.UGScene = { init, load, rewind, draft, select, place, dump, settle, endTurn, highlight, setGhost, setPlan, setMarks, hold, setQuality, danger, showLedges, pulse, finale, screen, ledgeScreen, handScreen, rotate, setInsets, resize, pause, advance, differs, wait, DUST,
     sway: v => { view.swayGoal = calm ? 0 : v; }, setCalm: v => { calm = v; }, setSpeed: v => { speed = v; }, isIdle: () => !tweens.length, get quality() { return quality; }, get info() { return renderer.info; } };
 })(window);

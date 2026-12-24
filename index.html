@@ -23,7 +23,7 @@
       <button id="setBtn">Settings</button>
     </nav>
   </header>
-  <section id="wishes" aria-label="Wishes for this deal"></section>
+  <section id="wishes" aria-label="Goals and wishes"></section>
   <section id="scorePanel" hidden aria-label="Score so far"></section>
   <div id="tabs" role="group" aria-label="Which creatures to show"><button data-tab="market" aria-pressed="true">Calling</button><button data-tab="held" aria-pressed="false">Following</button></div>
   <section id="market" class="cards" aria-label="Creatures calling"><h2><span>Calling</span><button id="recallBtn"></button></h2><div class="list"></div></section>
@@ -38,6 +38,7 @@
       <button id="endBtn" class="main">End turn</button>
     </div>
   </footer>
+  <div id="omen" hidden></div>
   <div id="doom" hidden><span></span><button id="holdBtn"></button></div>
   <aside id="tipBox" hidden><p></p><div><button id="tipOk" class="main">Got it</button><button id="tipOff">No more tips</button></div></aside>
 </div>
@@ -48,6 +49,7 @@
     <p>Build a glowing cavern three pieces at a time, and coax its creatures home.</p>
     <div class="row"><button id="continueBtn" class="main" hidden>Continue</button><button id="menuHelp">How to play</button><button id="menuGuide">Field guide</button><button id="menuSet">Settings</button></div>
   </div>
+  <button id="scenBtn"></button>
   <div id="caverns"></div>
   <label class="check"><input type="checkbox" id="daily"> Play today's deal, the same pieces all day</label>
 </main>
@@ -58,6 +60,7 @@
 
 <script src="vendor/three.bundle.js"></script>
 <script src="js/cards.js"></script>
+<script src="js/scenarios.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/art.js"></script>
 <script src="js/draw.js"></script>

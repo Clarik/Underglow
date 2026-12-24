@@ -11,9 +11,10 @@ Each turn you take one of four clusters and stack its three pieces on the cavern
 - **Planner:** point at a creature you follow to see the best place for it. Click its card to keep that on the floor while you build.
 - **Embers:** you start with one and earn another for each creature card you finish. Spend one to hold every ledge for a turn, or to bring four new callers.
 - **Wishes:** each deal has two extra goals worth points at the end.
+- **Scenarios:** 30 deals in five chapters, each with goals of its own and often a changed rule: a turn limit, fewer ledges, falling rock, rising water, a floor that drops away, old ruins to build on. Meet every goal for the first star. Click the scenario's name during play to read its rules again.
 - **Settings:** sound and music levels, animation speed, picture quality, ending turns by itself, and tips.
 
-There are four caverns, each with three stars to earn. Your best scores and an unfinished game are kept in the browser.
+There are four caverns and 30 scenarios, each with three stars to earn. Your best scores and an unfinished game are kept in the browser.
 
 | Key | Does |
 | --- | --- |
@@ -31,6 +32,7 @@ There are four caverns, each with three stars to earn. Your best scores and an u
 | --- | --- |
 | `index.html`, `css/style.css` | The page |
 | `js/cards.js` | Creatures, habitats, points, caverns and wishes: change the balance here |
+| `js/scenarios.js` | The 30 scenarios: goals, changed rules, maps and star marks |
 | `js/engine.js` | The rules, with no drawing, so they can be tested alone |
 | `js/art.js`, `js/draw.js` | The creature drawings and the small icons |
 | `js/pieces.js` | The 3D shapes and materials, all built before play starts |
@@ -45,13 +47,16 @@ There are four caverns, each with three stars to earn. Your best scores and an u
 ## Tests
 
 ```
-node --test tests/engine.test.js     # rules
+node --test tests/*.test.js          # rules, and a three-star win for every scenario
 node tests/bot.js 48                 # a bot plays 48 games per cavern and reports the balance
 PLAYWRIGHT=/path/to/playwright-core CHROME=/path/to/chrome node tests/browser.js cradle
 PLAYWRIGHT=... CHROME=... node tests/features.js tools
+PLAYWRIGHT=... CHROME=... node tests/story.js pools,loose
 ```
 
-`browser.js` plays a full game on the real page with the network off, and checks every turn that the 3D scene shows exactly what the rules say. Replace `cradle` with `gallery`, `sinkhole` or `fault`, or with `live` to run on the real clock. `features.js` checks one area at a time: `tools`, `ends`, `tips` or `phone`.
+`browser.js` plays a full game on the real page with the network off, and checks every turn that the 3D scene shows exactly what the rules say. Replace `cradle` with `gallery`, `sinkhole` or `fault`, or with `live` to run on the real clock. `features.js` checks one area at a time: `tools`, `ends`, `tips`, `phone` or `plots`. `story.js` plays scenarios from the menu to the results by following the winning lines in `tests/lines.json`.
+
+To add or change a scenario, edit `js/scenarios.js`, then run `node tests/solve.js 40 a,b,c yourscenario best.json`. It shows how often a test player wins on each deal and saves the best line. Copy that line into `tests/lines.json`, and set the deal and star marks in `TUNED`.
 
 ## Origin
 

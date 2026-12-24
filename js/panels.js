@@ -1,7 +1,7 @@
 /* Underglow: saved settings and records, and the help, field guide and settings panels. */
 (function (root) {
   'use strict';
-  const Cards = root.UGCards, Art = root.UGArt, Draw = root.UGDraw, Scene = root.UGScene, Sound = root.UGAudio, $ = id => document.getElementById(id);
+  const Cards = root.UGCards, Art = root.UGArt, Draw = root.UGDraw, Scene = root.UGScene, Sound = root.UGAudio, X = root.UGScenarios, $ = id => document.getElementById(id);
   const store = {
     get(k, d) { try { const v = localStorage.getItem('underglow.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
     set(k, v) { try { localStorage.setItem('underglow.' + k, JSON.stringify(v)); } catch (e) { /* private window: play on without saving */ } },
@@ -34,6 +34,7 @@
       <h3>The pieces</h3><div class="pieces">${how.map(([m, n, t]) => `<div>${icon(m, n)}<b>${NAMES[m]}</b><p>${t}</p></div>`).join('')}</div>
       <h3>The creatures</h3><p>Call one creature a turn and follow up to four. A card shows a habitat, which counts any way round, with the exact heights to build. Point at a card to see the best place for it. When it lights up, click it: the creature moves in and that hex is closed. Build the habitat again elsewhere to score the next number on the card.</p><p>Let a creature go with the × on its card. It keeps what it has earned. Your largest group of neighbouring creatures scores 1 more for each.</p>
       <div class="pieces"><div>${flame}<b>Embers</b><p>You start with one and earn one for each card you finish. Spend one to stop the ledges crumbling this turn, or to bring four new callers and call again.</p></div><div>${lantern(true)}<b>Wishes</b><p>Every deal has two, shown at the top. Meet one by the end for its extra points.</p></div></div>
+      <h3>Scenarios</h3><p>These have goals in place of wishes. Click a scenario's name at the top of the game to read its goals and rules again.</p>
       <h3>The end</h3><p>The game ends after a turn that leaves two or fewer hexes open. A piece you cannot use can be dropped in the chasm for minus 1.</p>
       <p class="keys">Drag to turn the cavern, or drag a piece onto a hex. Keys: 1 to 4 take a cluster or pick a piece, arrows and Enter place it, Enter ends the turn, Z undoes, Q and E turn the cavern, M mutes, H opens this page.</p>
       <div class="row"><button class="main" data-close>Close</button></div>`);
@@ -43,6 +44,27 @@
     open(`<h2>Field guide</h2><p>${met ? `You have settled ${met} of the ${Cards.CREATURES.length} creatures.` : 'Creatures light up here once you have settled them in a finished game.'}</p>
       <div class="guide">${Cards.CREATURES.map(c => { const g = seen[c.id] || {}; return `<div class="entry${g.lit ? ' met' : ''}" style="--glow:${Art.glow(c.id)}"><span class="art">${Art.svg(c.id)}</span><b>${c.name}</b><span class="habitat">${Draw.habitat(c.id)}</span><small>${c.pts.join(', ')} points</small><small>${g.lit ? `Settled ${g.lit}, card finished ${g.full || 0}` : 'Not settled yet'}</small></div>`; }).join('')}</div>
       <div class="row"><button class="main" data-close>Close</button></div>`);
+  }
+  /* ---------- scenarios ---------- */
+  const records = () => store.get('scen', {}) || {}, aims = x => x.goals.map(X.describe);
+  /** Every scenario by chapter. pick(x) is called with the one chosen. */
+  function scenarios(pick, here) {
+    const got = records(), won = X.LIST.filter(x => got[x.id] && got[x.id].stars).length, stars = X.LIST.reduce((n, x) => n + ((got[x.id] || {}).stars || 0), 0);
+    open(`<h2>Scenarios</h2><p>Each one sets its own goals, and many bend the rules. Meet every goal by the end for the first star. Points earn the other two. ${won ? `You have finished ${won} of ${X.LIST.length}, with ${stars} stars.` : 'Play them in any order.'}</p>
+      ${X.CHAPTERS.map(ch => `<h3>${ch.name} <small>${ch.note}</small></h3><div class="scenes">${ch.list.map(x => { const r = got[x.id] || {}; return `<button class="scene${r.stars ? ' won' : ''}" data-scene="${x.id}">${Draw.cavernMap(x.map, x)}<strong>${x.no}. ${x.name}</strong><span>${aims(x).join('. ')}.</span><span class="best"><span class="stars">${Draw.starsHtml(r.stars || 0)}</span>${r.stars ? 'Best ' + r.score : ''}</span></button>`; }).join('')}</div>`).join('')}
+      <div class="row"><button class="main" data-close>Close</button></div>`);
+    $('panelBody').querySelectorAll('[data-scene]').forEach(b => { b.onclick = () => pick(X.byId[b.dataset.scene]); }); if (here) $('panelBody').querySelector(`[data-scene=${here}]`).scrollIntoView({ block: 'center' });
+  }
+  /** What a scenario asks for. how: { begin, back } on the way in, { again } while it is being played. */
+  function brief(x, how) {
+    const r = records()[x.id] || {}, twists = X.twists(x);
+    open(`<div class="brief">${Draw.cavernMap(x.map, x)}<div><h2>${x.name}</h2><p>${x.tale}</p></div></div>
+      <h3>Goals</h3><ul class="aims">${aims(x).map(t => `<li>${Draw.lantern(true)}${t}</li>`).join('')}</ul>
+      ${twists.length ? `<h3>What is different</h3><ul class="twists">${twists.map(t => `<li>${t}</li>`).join('')}</ul>` : ''}
+      <h3>Stars</h3><ul class="marks"><li><span class="stars">${Draw.starsHtml(1)}</span>Meet every goal</li><li><span class="stars">${Draw.starsHtml(2)}</span>and score ${x.marks[0]}</li><li><span class="stars">${Draw.starsHtml(3)}</span>and score ${x.marks[1]}</li></ul>
+      ${r.plays ? `<p class="keys">Played ${r.plays === 1 ? 'once' : r.plays + ' times'}. ${r.stars ? `Best score ${r.score}.` : 'Not finished yet.'}</p>` : ''}
+      <div class="row">${how.begin ? '<button class="main" id="sceneGo">Begin</button><button id="sceneBack">All scenarios</button>' : '<button class="main" data-close>Back to the game</button><button id="sceneAgain">Start again</button>'}</div>`);
+    if (how.begin) { $('sceneGo').onclick = () => { $('panel').close(); how.begin(); }; $('sceneBack').onclick = how.back; $('sceneGo').focus(); } else $('sceneAgain').onclick = () => { $('panel').close(); how.again(); };
   }
   function settings() {
     const radio = (name, now, list) => `<fieldset><legend>${name[1]}</legend>${list.map(([v, t]) => `<label><input type="radio" name="${name[0]}" value="${v}"${v === now ? ' checked' : ''}> ${t}</label>`).join('')}</fieldset>`;
@@ -58,5 +80,5 @@
     $('setTips').onchange = e => { opts.tips = e.target.checked; if (opts.tips) opts.seenTips = {}; apply(); };
     $('panelBody').querySelectorAll('[name=speed]').forEach(r => { r.onchange = () => { opts.fast = r.value === 'fast'; apply(); }; }); $('panelBody').querySelectorAll('[name=graphics]').forEach(r => { r.onchange = () => { opts.graphics = r.value; apply(); }; });
   }
-  const api = root.UGPanels = { store, opts, apply, help, guide, settings, changed: null };
+  const api = root.UGPanels = { store, opts, apply, help, guide, settings, scenarios, brief, records, changed: null };
 })(window);

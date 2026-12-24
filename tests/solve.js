@@ -19,7 +19,7 @@ if (!isMainThread) {
     for (const x of list) for (const [deal, all] of Object.entries(got[x.id])) {
       const w = all.filter(r => r.won).sort((a, b) => a.score - b.score), sc = w.map(r => r.score), miss = x.goals.map((_, i) => all.filter(r => r.missed.includes(i)).length);
       console.log(`${String(x.no).padStart(2)} ${x.id.padEnd(12)} ${deal}  won ${String(Math.round(100 * w.length / all.length)).padStart(3)}%  turns ${(all.reduce((a, r) => a + r.turns, 0) / all.length).toFixed(1)}  ` + (w.length ? `wins p25 ${at(sc, .25)} p50 ${at(sc, .5)} p75 ${at(sc, .75)} best ${sc.at(-1)}` : 'no win') + `  missed ${miss.join('/')}`);
-      if (w.length) (best[x.id] = best[x.id] || {})[deal] = { score: w.at(-1).score, line: w.at(-1).line };
+      if (w.length) (best[x.id] = best[x.id] || {})[deal] = { score: w.at(-1).score, line: w.at(-1).line.join(' ') };
     }
     if (file) fs.writeFileSync(file, JSON.stringify(best));
   };

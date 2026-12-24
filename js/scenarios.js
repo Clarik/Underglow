@@ -116,7 +116,7 @@
       case 'score': return `Score ${n}`;
       case 'cat': return `${n} points from ${PLURAL[g.of]}`;
       case 'cats': return `${g.per} points from each of the five scoring pieces`;
-      case 'lit': return g.of ? (n === 1 ? `Settle the ${nameOf(g.of)}` : `Settle ${n} of the ${nameOf(g.of)}`) : `Settle ${count(n, 'creature', 'creatures')}${g.on ? ` on ${PLURAL[g.on]}` : ''}${g.h ? `, ${g.h} high or more` : ''}`;
+      case 'lit': return g.of ? (n === 1 ? `Settle the ${nameOf(g.of)}` : `Settle ${n} ${nameOf(g.of)}s`) : `Settle ${count(n, 'creature', 'creatures')}${g.on ? ` on ${PLURAL[g.on]}` : ''}${g.h ? `, ${g.h} high or more` : ''}`;
       case 'kinds': return `Settle ${n} kinds of creature`;
       case 'kept': return `Finish ${count(n, 'creature card', 'creature cards')}`;
       case 'web': return `${n} creatures linked in one web`;

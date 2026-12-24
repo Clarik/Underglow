@@ -42,10 +42,12 @@
   const describe = id => Cards.byId[id].cells.map((c, i) => (i ? '' : 'home: ') + NAMES[c.m] + (c.h > 1 ? ' ' + c.h + ' high' : '')).join(', next to ');
   const starSvg = on => `<svg class="star${on ? ' on' : ''}" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1l2.700 5.900l6.300.700l-4.700 4.300l1.300 6.300L10 15l-5.600 3.200l1.300-6.300L1 7.600l6.300-.700z"/></svg>`;
   const starsHtml = n => [0, 1, 2].map(i => starSvg(i < n)).join('');
-  function cavernMap(c) {
+  /** A small map. A scenario adds what is already built and which hexes it marks. */
+  function cavernMap(c, plot) {
+    const built = Object.assign({}, c.native, plot && plot.start), named = plot ? plot.goals.flatMap(g => g.keys || []) : [];
     const p = c.hexes.map(([q, r]) => [Math.sqrt(3) * (q + r / 2), 1.5 * r]), xs = p.map(a => a[0]), ys = p.map(a => a[1]);
     const x = Math.min(...xs) - 1, y = Math.min(...ys) - 1.100;
-    return `<svg class="map" viewBox="${x} ${y} ${Math.max(...xs) - x + 1} ${Math.max(...ys) - y + 1.100}" aria-hidden="true">` + p.map((a, i) => { const m = c.native[c.hexes[i].join(',')]; return `<path d="${hexPath(a[0], a[1], .9)}" fill="${m ? INK[m[0]][0] : '#6a5d92'}"/>`; }).join('') + '</svg>';
+    return `<svg class="map" viewBox="${x} ${y} ${Math.max(...xs) - x + 1} ${Math.max(...ys) - y + 1.100}" aria-hidden="true">` + p.map((a, i) => { const k = c.hexes[i].join(','), m = built[k]; return `<path d="${hexPath(a[0], a[1], .9)}" fill="${m ? INK[m[m.length - 1]][0] : named.includes(k) ? '#ffc66e' : '#6a5d92'}"/>`; }).join('') + '</svg>';
   }
   const flame = '<svg class="flame" viewBox="0 0 16 20" aria-hidden="true"><path d="M8 0c1 4 6 6 6 12a6 6 0 0 1-12 1c-.2-3 2-4 2-7c2 1 2.600 2 3 3.400C8.600 7 8.800 3 8 0z" fill="#ff9d3c"/><path d="M8 9c.6 2 3 3 3 5.600a3 3 0 0 1-6 0C5 12.600 7.500 11.500 8 9z" fill="#ffe08a"/></svg>';
   const lantern = met => `<svg class="lantern${met ? ' on' : ''}" viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6h8l1.500 9h-11z"/><path d="M7 6a3 3 0 0 1 6 0M4 17h12" fill="none" stroke-width="1.800" stroke-linecap="round"/></svg>`;
