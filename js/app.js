@@ -325,7 +325,7 @@
   }
   async function enter(state) {
     Sound.start(); clearTimeout(autoTimer); S = state; past = []; tookBack = false; sel = S.hand.length ? 0 : -1; choosing = -1; shown = UG.score(S).total; tab = 'market'; late = false; hoverLedge = -1; hoverCard = pin = null; results = false; inMenu = false; busy = true;
-    if ($('end').open) $('end').close(); setLabel(null); $('float').querySelectorAll('.pop').forEach(p => p.remove()); $('menu').classList.add('gone'); setTimeout(() => { if (!inMenu) $('menu').hidden = true; }, 620); $('game').hidden = false; $('scorePanel').hidden = true; $('scoreBtn').setAttribute('aria-expanded', 'false');
+    for (const d of document.querySelectorAll('dialog[open]')) d.close(); setLabel(null); $('float').querySelectorAll('.pop').forEach(p => p.remove()); $('menu').classList.add('gone'); setTimeout(() => { if (!inMenu) $('menu').hidden = true; }, 620); $('game').hidden = false; $('scorePanel').hidden = true; $('scoreBtn').setAttribute('aria-expanded', 'false');
     document.querySelectorAll('.list').forEach(l => { l.innerHTML = ''; }); Scene.showLedges(true); Scene.sway(0); renderAims(); insets(); store.set('save', S); const game = S, go = Scene.load(S, true); refresh(true);
     await go; if (S !== game || inMenu) return; busy = false; refresh(true);
   }

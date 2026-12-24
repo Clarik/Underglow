@@ -104,6 +104,11 @@ const CASES = {
   async mixed() {
     const s = deal(); UG.draft(s, 0); s.hand = ['moss', 'moss', 'moss']; const { p, state, check, finish, go, hex } = await table('mixed', s), open = Object.keys(s.hexes).filter(k => !s.hexes[k].stack.length); await p.keyboard.press('ArrowRight'); const at = await hex(open[6]); await p.mouse.move(at.x, at.y); await go(.2); await p.keyboard.press('Enter'); await go(1); const t = await state();
     check(!t.hexes[open[0]].stack.length || t.hexes[open[6]].stack.length, `the ghost was on ${open[6]}, but Enter used ${open[0]}`); await finish('Enter goes with what is shown');
+  },
+  /** Help opened during the final count must not hang over the next game. */
+  async overlap() {
+    const s = placed(deal()); s.took = true; s.bag.length = 3; const { p, check, finish, go, state } = await table('overlap', s); await p.click('#endBtn'); await go(1); await p.click('#helpBtn'); await go(12); check(await p.evaluate(() => document.getElementById('end').open), 'results open');
+    await p.click('#same'); await go(3); check(await p.evaluate(() => !document.querySelector('dialog[open]')), 'a dialog is still open over the new game'); check((await state()).turn === 1 && !(await state()).over, 'a new game'); await finish('no dialog hangs over a new game');
   }
 };
 
