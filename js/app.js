@@ -214,7 +214,9 @@
     fly.classList.add('flying'); fly.classList.remove('enter'); fly.inert = true; Object.assign(fly.style, { left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' }); document.body.append(fly); to.style.visibility = 'hidden';
     fly.animate([{ transform: `translate(${a.left - b.left}px,${a.top - b.top}px)` }, { transform: `translate(${(a.left - b.left) / 2}px,${(a.top - b.top) / 2 - 46}px) scale(1.080) rotate(2deg)`, offset: .5 }, { transform: 'none' }], { duration: opts.fast ? 280 : 480, easing: 'cubic-bezier(.3,.1,.2,1)' }).finished.catch(() => {}).then(() => { fly.remove(); to.style.visibility = ''; });
   }
-  function letGo(i) { if (!free() || !S.held[i]) return; const c = S.held[i], name = nameOf(c.id); hoverCard = null; choosing = -1; act(() => UG.letGo(S, i)); Sound.play('undo'); refresh(); say(c.n ? `The ${name} moves on. Its ${plural(UG.cardPoints(c), 'point')} stay.` : `The ${name} moves on.`); }
+  function letGo(i) { if (!free() || !S.held[i]) return; const c = S.held[i], name = nameOf(c.id); hoverCard = null; choosing = -1; act(() => UG.letGo(S, i)); Sound.play('undo'); refresh();
+    if ((S.goals || []).some(g => g.of === c.id && !UG.goal(S, g).met)) return say(`A goal needs the ${name}. Undo brings it back.`, true); // it may never call again
+    say(c.n ? `The ${name} moves on. Its ${plural(UG.cardPoints(c), 'point')} stay.` : `The ${name} moves on.`); }
   function clickHeld(i, again) {
     if (!free() || !S.held[i]) return; if (choosing === i) { if (again) return; choosing = -1; return refresh(); }
     const c = S.held[i], spots = UG.habitats(S, c.id);

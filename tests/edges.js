@@ -65,6 +65,11 @@ const CASES = {
   async callers() {
     const s = follow(deal(), 'owlet'); s.deck = []; s.market = [null, s.market[1], null, s.market[3]]; const { p, text, check, finish, go } = await table('callers', s); check(/No more/.test(await text('#market .list > *')), 'first: ' + await text('#market .list > *'));
     await p.click('#held .letgo'); await go(.3); check(/next turn/.test(await text('#market .list > *')), 'after letting one go: ' + await text('#market .list > *')); check(/No more/.test(await text('#market .list > :nth-child(3)')), 'only one can come, but the other place says: ' + await text('#market .list > :nth-child(3)')); await finish('empty places among the callers are up to date');
+  },
+  /** Letting go of the creature a goal needs is allowed, but the page must say so. */
+  async needed() {
+    const plot = Plots.LIST.find(x => (x.held || []).length && x.goals.some(g => g.t === 'lit' && g.of)), s = UG.begin(plot); const { p, text, check, finish, go } = await table('needed', s); const id = plot.goals.find(g => g.of).of, i = s.held.findIndex(c => c.id === id);
+    await p.click(`#held .card:nth-child(${i + 1}) .letgo`); await go(.2); check(/goal/i.test(await text('#prompt')), `${plot.id} says: ${await text('#prompt')}`); await finish('warns when a goal needs the creature you let go');
   }
 };
 
