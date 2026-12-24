@@ -13,6 +13,14 @@ async function table(name, s, more = {}) {
   t.text = q => p.evaluate(x => document.querySelector(x).textContent, q); return t;
 }
 
+/* ---------- setting the scene ---------- */
+const follow = (s, ...ids) => { for (const id of ids) { s.deck = s.deck.filter(x => x !== id); s.market = s.market.map(x => (x === id ? s.deck.pop() : x)); s.held.push({ id, n: 0 }); } return s; };
+/** Build a habitat for this creature somewhere new. */
+const build = (s, id) => { const p = UG.plans(s, id).find(x => x.missing); for (const c of p.cells) s.hexes[c.k].stack.push(...c.need); return p.home; };
+/** The three pieces are down: only cards and the end of the turn are left. */
+const placed = s => { UG.draft(s, 0); s.hand = []; return s; };
+const deal = seed => UG.newGame('cradle', seed || 'edge'), twice = (p, q) => p.click(q, { clickCount: 2 });
+
 const CASES = {
   /** Undo, or the menu, while a ledge is still falling: no slab may stay behind in the air. */
   async falling() {
@@ -20,6 +28,12 @@ const CASES = {
     for (const wait of [0, .3, .7]) { await ledge(1); await go(wait); await p.click('#undoBtn'); await rest(`undo ${wait} s after taking`); }
     await ledge(1); await go(1); for (let i = 0; i < 3; i++) { await p.click('#dumpBtn'); await go(.3); } await p.click('#endBtn'); await go(.2); await p.click('#toMenu'); await go(.5); await p.click('#continueBtn'); await rest('left while a ledge crumbled');
     check((await p.evaluate(() => UGApp.state.turn)) === 2, 'the turn had ended'); await finish('nothing is left behind when a movement is cut short');
+  },
+  /** Enter places the last piece. Still being held down, it must not end the turn as well. */
+  async heldkey() {
+    const s = deal(); UG.draft(s, 0); s.hand = ['moss']; const { p, state, check, finish, go } = await table('heldkey', s);
+    await p.keyboard.press('ArrowRight'); for (let i = 0; i < 8; i++) await p.keyboard.down('Enter'); await p.keyboard.up('Enter'); let t = await state();
+    check(!t.hand.length, 'the piece was placed'); check(t.turn === 1 && t.drafted, 'the turn ended by itself'); await go(1); await p.keyboard.press('Enter'); t = await state(); check(t.turn === 2, 'a new press ends the turn'); await finish('holding Enter does one thing');
   }
 };
 

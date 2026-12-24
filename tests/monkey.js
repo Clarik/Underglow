@@ -73,7 +73,7 @@ run(async () => {
   await go(1); await begin();
   while (Date.now() < until && !bad.length) {
     for (let i = 0; i < 12 && !bad.length; i++) { const a = any(bag); log.push(a); await DO[a](); moves++; await go(any([0, 0, .05, .1, .4])); }
-    await p.mouse.move(3, height - 3); await p.setViewportSize({ width, height }); await p.evaluate(() => document.querySelectorAll('dialog[open]').forEach(d => d.close())); await p.keyboard.press('Escape'); await go(4.5); checks++;
+    await p.mouse.move(3, height - 3); await p.setViewportSize({ width, height }); await p.evaluate(() => document.querySelectorAll('dialog[open]').forEach(d => d.close())); await p.keyboard.press('Escape'); await go(4.5); await p.waitForTimeout(700); checks++; // cards fly on the browser's own clock
     bad.push(...await p.evaluate(audit));
     if (!(await state()).over) continue;
     games++; await go(12); if (await p.isVisible('#same')) await p.click(any(['#same', '#leave'])); await go(1);

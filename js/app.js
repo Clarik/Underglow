@@ -361,6 +361,7 @@
     const p = Scene.ledgeScreen(i, -.2, 1.45), half = doomHalf = doomHalf || d.offsetWidth / 2 + 4; moveTo(d, `translate(${Math.min(innerWidth - half, Math.max(half, p.x)).toFixed(1)}px,${p.y.toFixed(1)}px) translate(-50%,-10%)`);
   }
   function onKey(ev) {
+    if (ev.repeat && (ev.key === 'Enter' || ev.key === ' ')) return ev.preventDefault(); // one press, one action: a key held down must not go on to end the turn or spend an ember
     if (document.querySelector('dialog[open]')) return; if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z') { ev.preventDefault(); return undo(); } if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const k = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key, n = Number(k), onButton = document.activeElement && document.activeElement.tagName === 'BUTTON';
     if (k === 'h') return Panels.help(); if (k === 'm') { opts.mute = !opts.mute; Panels.apply(); if (!inMenu) say(opts.mute ? 'Muted. Press M for sound.' : 'Sound on.'); return; } if (inMenu || !S) return;
