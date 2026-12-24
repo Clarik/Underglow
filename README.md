@@ -47,14 +47,16 @@ There are four caverns and 30 scenarios, each with three stars to earn. Your bes
 ## Tests
 
 ```
-node --test tests/*.test.js          # rules, and a three-star win for every scenario
+node --test tests/*.test.js          # rules, random play, and a three-star win for every scenario
 node tests/bot.js 48                 # a bot plays 48 games per cavern and reports the balance
 PLAYWRIGHT=/path/to/playwright-core CHROME=/path/to/chrome node tests/browser.js cradle
 PLAYWRIGHT=... CHROME=... node tests/features.js tools
 PLAYWRIGHT=... CHROME=... node tests/story.js pools,loose
+PLAYWRIGHT=... CHROME=... node tests/edges.js all
+PLAYWRIGHT=... CHROME=... node tests/monkey.js 7 1280x800 40
 ```
 
-`browser.js` plays a full game on the real page with the network off, and checks every turn that the 3D scene shows exactly what the rules say. Replace `cradle` with `gallery`, `sinkhole` or `fault`, or with `live` to run on the real clock. `features.js` checks one area at a time: `tools`, `ends`, `tips`, `phone`, `plots` or `cards`. `story.js` plays scenarios from the menu to the results by following the winning lines in `tests/lines.json`.
+`browser.js` plays a full game on the real page with the network off, and checks every turn that the 3D scene shows exactly what the rules say. Replace `cradle` with `gallery`, `sinkhole` or `fault`, or with `live` to run on the real clock. `features.js` checks one area at a time: `tools`, `ends`, `tips`, `phone`, `plots` or `cards`. `story.js` plays scenarios from the menu to the results by following the winning lines in `tests/lines.json`. `edges.js` goes through awkward moments one by one, such as double clicks, held keys, a second finger, damaged saves and odd window shapes. `monkey.js` clicks, drags and types at random near the end of a game: give it a seed, a window size, a number of seconds and, if you like, a scenario.
 
 To add or change a scenario, edit `js/scenarios.js`, then run `node tests/solve.js 40 a,b,c yourscenario best.json`. It shows how often a test player wins on each deal and saves the best line. Copy that line into `tests/lines.json`, and set the deal and star marks in `TUNED`.
 
