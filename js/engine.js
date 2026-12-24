@@ -7,7 +7,7 @@
   'use strict';
   const MATERIALS = ['spring', 'moss', 'basalt', 'stem', 'cap', 'amber'];
   const BAG = { spring: 24, moss: 21, basalt: 24, stem: 24, cap: 20, amber: 13 };
-  const LEDGES = 4, CLUSTER = 3, MARKET = 4, HOLD = 4, END_OPEN = 2;
+  const LEDGES = 4, CLUSTER = 3, MARKET = 4, HOLD = 4, END_OPEN = 2, EMBERS = 1, VERSION = 2;
   const DIRS = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
   const POOL = [0, 0, 2, 5, 9], PILLAR = [0, 1, 4, 8], CAP = [0, 1, 3, 6, 10];
 
@@ -52,13 +52,24 @@
       hexes[k] = { stack: (cavern.native[k] || []).slice(), light: null };
     }
     const s = {
-      v: 1, cavern: cavern.id, seed: String(seed), hexes, bag, deck,
+      v: VERSION, cavern: cavern.id, seed: String(seed), hexes, bag, deck,
       ledges: [], market: [], held: [], done: [],
-      hand: [], drafted: false, took: false, turn: 1, dust: 0, over: false
+      hand: [], drafted: false, took: false, turn: 1, dust: 0, over: false,
+      embers: EMBERS, propped: false, wishes: []
     };
     for (let i = 0; i < LEDGES; i++) s.ledges.push({ p: bag.splice(-CLUSTER), age: LEDGES - 1 - i });
     for (let i = 0; i < MARKET; i++) s.market.push(deck.pop());
+    for (const kind of ['build', 'creature']) {
+      const list = Cards.WISHES.filter(w => w.kind === kind);
+      s.wishes.push(list[Math.floor(rand() * list.length)].id);
+    }
     return s;
+  }
+  /** Bring a saved game up to date, or return null if it cannot be used. */
+  function restore(s) {
+    if (!s || typeof s !== 'object' || !s.hexes || !Array.isArray(s.ledges) || !Array.isArray(s.held)) return null;
+    if (s.v === 1) Object.assign(s, { v: VERSION, embers: EMBERS, propped: false, wishes: newGame(s.cavern, s.seed).wishes });
+    return s.v === VERSION ? s : null;
   }
   const clone = s => JSON.parse(JSON.stringify(s));
 
@@ -113,6 +124,31 @@
     s.market[i] = null;
     s.took = true;
   }
+  /** Stop following a creature. Any points it has earned stay; one that never settled goes back under the deck. */
+  function letGo(s, i) {
+    need(!s.over, 'The game is over.');
+    need(s.held[i], 'No such creature.');
+    const card = s.held.splice(i, 1)[0];
+    if (card.n) s.done.push(card); else s.deck.unshift(card.id);
+    return card;
+  }
+
+  /* ---------- embers: one is spent for each of these ---------- */
+  const canProp = s => !s.over && s.embers > 0 && !s.propped;
+  /** Nothing crumbles at the end of this turn. */
+  function prop(s) {
+    need(canProp(s), s.propped ? 'The ledges are already held.' : 'You have no ember to spend.');
+    s.embers--; s.propped = true;
+  }
+  const canRecall = s => !s.over && s.embers > 0 && s.deck.length >= MARKET;
+  /** Four new callers, and you may call again this turn. */
+  function recall(s) {
+    need(canRecall(s), s.embers > 0 ? 'No more creatures are waiting.' : 'You have no ember to spend.');
+    const old = s.market.filter(Boolean);
+    for (let i = 0; i < MARKET; i++) s.market[i] = s.deck.pop();
+    s.deck.unshift(...old);
+    s.embers--; s.took = false;
+  }
 
   // All ways to turn or mirror a habitat, computed once per creature
   const orientCache = {};
@@ -133,20 +169,58 @@
   }
   const fits = (h, c) => !!h && h.stack.length > 0 && top(h) === c.m && (!c.h || h.stack.length === c.h);
 
+  // The hexes each turn of a habitat covers from a given home. Never changes, so it is worked out once.
+  const siteCache = {};
+  function sites(id, k) {
+    const c = siteCache[id] || (siteCache[id] = {});
+    if (c[k]) return c[k];
+    const [q, r] = unkey(k);
+    return (c[k] = orientations(id).map(cells => cells.map(x => ({ k: key(q + x.q, r + x.r), m: x.m, h: x.h, piles: piles(x) }))));
+  }
   /** Every hex where this creature could settle now: { home, cells }. */
   function habitats(s, id) {
     const out = [];
     for (const k of Object.keys(s.hexes)) {
       if (s.hexes[k].light) continue;
-      const [q, r] = unkey(k);
-      for (const cells of orientations(id)) {
-        if (cells.every(c => fits(s.hexes[key(q + c.q, r + c.r)], c))) {
-          out.push({ home: k, cells: cells.map(c => key(q + c.q, r + c.r)) });
+      for (const cells of sites(id, k)) {
+        if (cells.every(c => fits(s.hexes[c.k], c))) {
+          out.push({ home: k, cells: cells.map(c => c.k) });
           break;
         }
       }
     }
     return out;
+  }
+  // Every pile that would satisfy one cell of a habitat
+  function piles(c) {
+    const of = (m, n) => Array(n).fill(m);
+    if (c.m === 'cap') return (c.h ? [c.h] : [1, 2, 3, 4]).map(h => of('stem', h - 1).concat('cap'));
+    if (c.m === 'amber') return (c.h ? [c.h] : [1, 2]).map(h => of('basalt', h - 1).concat('amber'));
+    return (c.h ? [c.h] : c.m === 'basalt' || c.m === 'stem' ? [1, 2, 3] : [1]).map(h => of(c.m, h));
+  }
+  /** Where this creature's habitat could still be built, nearest to finished first.
+   *  Each plan: { home, missing, cells: [{ k, need: [materials still to add, in order] }] } */
+  function plans(s, id) {
+    const out = [];
+    for (const k of Object.keys(s.hexes)) {
+      if (s.hexes[k].light) continue;
+      let best = null;
+      for (const cells of sites(id, k)) {
+        const plan = { home: k, missing: 0, begun: 0, cells: [] };
+        for (const c of cells) {
+          const at = c.k, h = s.hexes[at]; let need = null;
+          if (h && fits(h, c)) need = [];
+          else if (h && !h.light) for (const p of c.piles) {
+            if (p.length > h.stack.length && h.stack.every((m, i) => m === p[i]) && (!need || p.length - h.stack.length < need.length)) need = p.slice(h.stack.length);
+          }
+          if (!need) { plan.missing = -1; break; }
+          plan.missing += need.length; plan.begun += h.stack.length; plan.cells.push({ k: at, need });
+        }
+        if (plan.missing >= 0 && (!best || plan.missing < best.missing || (plan.missing === best.missing && plan.begun > best.begun))) best = plan;
+      }
+      if (best) out.push(best);
+    }
+    return out.sort((a, b) => a.missing - b.missing || b.begun - a.begun);
   }
   function settle(s, heldIndex, k) {
     need(!s.over, 'The game is over.');
@@ -157,7 +231,7 @@
     s.hexes[k].light = card.id;
     card.n++;
     const full = card.n >= Cards.byId[card.id].pts.length;
-    if (full) s.done.push(s.held.splice(heldIndex, 1)[0]);
+    if (full) { s.done.push(s.held.splice(heldIndex, 1)[0]); s.embers++; }
     return { spot, full };
   }
 
@@ -170,15 +244,16 @@
     });
     return best;
   }
+  /** Would ending the turn now end the game? */
+  const finishing = s => openCount(s) <= END_OPEN || s.bag.length < CLUSTER * 2;
   function endTurn(s) {
     need(!s.over, 'The game is over.');
     need(s.drafted, 'Take a cluster first.');
     need(!s.hand.length, 'Place your pieces first.');
-    const ev = { crumbled: crumbling(s), lost: null, refilled: [], arrived: -1, over: false, why: '' };
-    ev.lost = s.ledges[ev.crumbled].p;
-    s.ledges[ev.crumbled] = null;
-    const floorFull = openCount(s) <= END_OPEN, bagOut = s.bag.length < CLUSTER * 2;
-    if (floorFull || bagOut) {
+    const ev = { crumbled: s.propped ? -1 : crumbling(s), held: s.propped, lost: null, refilled: [], arrived: -1, over: false, why: '' };
+    if (ev.crumbled >= 0) { ev.lost = s.ledges[ev.crumbled].p; s.ledges[ev.crumbled] = null; }
+    const floorFull = openCount(s) <= END_OPEN;
+    if (finishing(s)) {
       s.over = ev.over = true;
       ev.why = floorFull ? 'floor' : 'bag';
       return ev;
@@ -189,7 +264,7 @@
     });
     const gap = s.market.indexOf(null);
     if (gap >= 0 && s.deck.length) { s.market[gap] = s.deck.pop(); ev.arrived = gap; }
-    s.turn++; s.drafted = false; s.took = false;
+    s.turn++; s.drafted = false; s.took = false; s.propped = false;
     return ev;
   }
 
@@ -212,10 +287,31 @@
     }
     return out;
   }
+  /** How far along a wish is: { id, now, goal, pts, met, keys } */
+  function wish(s, id, base) {
+    const w = Cards.wishById[id], keys = Object.keys(s.hexes), parts = base || baseParts(s), tall = k => s.hexes[k].stack.length;
+    const scoring = (cat, min) => parts.filter(p => p.cat === cat && p.pts >= min).map(p => p.keys[0]);
+    const lit = keys.filter(k => s.hexes[k].light), caps = keys.filter(k => top(s.hexes[k]) === 'cap');
+    let hit = [], now = 0;
+    if (id === 'pools') { const g = groups(s, h => top(h) === 'spring').filter(x => x.length >= 4); hit = g.flat(); now = g.length; }
+    else if (id === 'canopy') hit = caps.filter(k => tall(k) >= 3);
+    else if (id === 'giants') hit = caps.filter(k => tall(k) === 4);
+    else if (id === 'skyline') { hit = scoring('basalt', 1); now = new Set(hit.map(tall)).size; }
+    else if (id === 'pillars') hit = scoring('basalt', 1);
+    else if (id === 'carpet') hit = groups(s, h => top(h) === 'moss').sort((a, b) => b.length - a.length)[0] || [];
+    else if (id === 'seams') hit = scoring('amber', 4);
+    else if (id === 'shore') hit = caps.filter(k => neighbours(s, k).some(n => top(s.hexes[n]) === 'spring'));
+    else if (id === 'crowd') hit = lit;
+    else if (id === 'thread') hit = groups(s, h => !!h.light).sort((a, b) => b.length - a.length)[0] || [];
+    else if (id === 'kinds') { hit = lit; now = new Set(lit.map(k => s.hexes[k].light)).size; }
+    else if (id === 'kept') { const f = s.done.filter(c => c.n >= Cards.byId[c.id].pts.length).map(c => c.id); hit = lit.filter(k => f.includes(s.hexes[k].light)); now = f.length; }
+    else if (id === 'heights') hit = lit.filter(k => tall(k) >= 3);
+    if (!['pools', 'skyline', 'kinds', 'kept'].includes(id)) now = hit.length;
+    return { id, now: Math.min(now, w.goal), goal: w.goal, pts: w.pts, met: now >= w.goal, keys: hit };
+  }
   const cardPoints = c => (c.n ? Cards.byId[c.id].pts[c.n - 1] : 0);
 
-  /** Score now. parts lists what earned each amount, so the UI can show it. */
-  function score(s) {
+  function baseParts(s) {
     const parts = [], add = (cat, keys, pts) => parts.push({ cat, keys, pts });
     for (const g of groups(s, h => top(h) === 'spring')) add('spring', g, POOL[Math.min(g.length, 4)]);
     for (const k of Object.keys(s.hexes)) {
@@ -237,18 +333,23 @@
     const web = groups(s, h => !!h.light).sort((a, b) => b.length - a.length)[0];
     if (web && web.length > 1) add('web', web, web.length);
     if (s.dust) add('dust', [], -s.dust);
-    const by = { spring: 0, moss: 0, basalt: 0, cap: 0, amber: 0, creatures: 0, web: 0, dust: 0 };
+    return parts;
+  }
+  /** Score now. parts lists what earned each amount, so the UI can show it. */
+  function score(s) {
+    const parts = baseParts(s);
+    for (const w of s.wishes.map(id => wish(s, id, parts))) if (w.met) parts.push({ cat: 'wishes', keys: w.keys, pts: w.pts, id: w.id });
+    const by = { spring: 0, moss: 0, basalt: 0, cap: 0, amber: 0, creatures: 0, web: 0, wishes: 0, dust: 0 };
     for (const p of parts) by[p.cat] += p.pts;
     return { total: Object.values(by).reduce((a, b) => a + b, 0), by, parts };
   }
-  function stars(s) {
-    const c = Cards.CAVERNS.find(x => x.id === s.cavern), t = score(s).total;
-    return c.stars.filter(x => t >= x).length;
-  }
+  const starsAt = (cavernId, total) => Cards.CAVERNS.find(x => x.id === cavernId).stars.filter(x => total >= x).length;
+  const stars = s => starsAt(s.cavern, score(s).total);
 
   return {
     MATERIALS, BAG, LEDGES, CLUSTER, MARKET, HOLD, END_OPEN, DIRS, POOL, PILLAR, CAP,
     key, unkey, top, rng, newGame, clone, canPlace, spotsFor, openCount, draft, place, dump,
-    takeCard, orientations, habitats, settle, crumbling, endTurn, neighbours, score, cardPoints, stars
+    restore, takeCard, letGo, canProp, prop, canRecall, recall, orientations, habitats, plans, settle,
+    crumbling, finishing, endTurn, neighbours, wish, score, cardPoints, stars, starsAt
   };
 });

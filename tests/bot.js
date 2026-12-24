@@ -5,30 +5,8 @@ const UG = require('../js/engine.js');
 const Cards = require('../js/cards.js');
 
 // How close a followed creature is to its next home: 0..1
-function promise(s, id) {
-  let best = 0;
-  for (const k of Object.keys(s.hexes)) {
-    if (s.hexes[k].light) continue;
-    const [q, r] = UG.unkey(k);
-    for (const cells of UG.orientations(id)) {
-      let sum = 0;
-      for (const c of cells) {
-        const h = s.hexes[UG.key(q + c.q, r + c.r)];
-        if (!h) { sum = -9; break; }
-        const n = h.stack.length, t = UG.top(h), want = c.h || 1;
-        if (t === c.m && (!c.h || n === c.h)) sum += 1;
-        else if (h.light) { sum = -9; break; }
-        else if (!n) sum += 0.12;
-        else if (c.m === 'cap' && t === 'stem' && n < want) sum += 0.3 + 0.5 * n / want;
-        else if (c.m === 'basalt' && t === 'basalt' && n < want) sum += 0.3 + 0.5 * n / want;
-        else if (c.m === 'amber' && want === 2 && t === 'basalt' && n === 1) sum += 0.6;
-        else { sum = -9; break; }
-      }
-      best = Math.max(best, sum / cells.length);
-    }
-  }
-  return best;
-}
+const size = Object.fromEntries(Cards.CREATURES.map(c => [c.id, c.cells.reduce((n, x) => n + (x.h || 1), 0)]));
+const promise = (s, id) => { const p = UG.plans(s, id)[0]; return p ? Math.max(.1, 1 - p.missing / size[id]) : 0; };
 const potential = h => {
   if (h.light) return 0;
   const t = UG.top(h), n = h.stack.length;
@@ -42,7 +20,8 @@ function value(s) {
     const next = pts[c.n] - (c.n ? pts[c.n - 1] : 0);
     v += next * 0.75 * promise(s, c.id) ** 2;
   }
-  return v - (UG.openCount(s) < 5 ? 0 : 0);
+  for (const id of s.wishes) { const w = UG.wish(s, id); if (!w.met) v += w.pts * .6 * (w.now / w.goal) ** 2; }
+  return v;
 }
 function settleAll(s) {
   for (let again = true; again;) {
@@ -76,6 +55,11 @@ function placeGreedy(s) {
 function play(cavern, seed) {
   let s = UG.newGame(cavern, seed);
   while (!s.over) {
+    if (s.held.length === UG.HOLD) {
+      const dead = s.held.map((c, i) => [promise(s, c.id) * (Cards.byId[c.id].pts[c.n] - (c.n ? Cards.byId[c.id].pts[c.n - 1] : 0)), i]).sort((a, b) => a[0] - b[0])[0];
+      if (dead[0] < 1.2) UG.letGo(s, dead[1]);
+    }
+    if (UG.canRecall(s) && s.turn > 2 && s.held.length < UG.HOLD && s.market.every(id => !id || promise(s, id) < .5)) UG.recall(s);
     if (s.held.length < UG.HOLD) {
       const opts = s.market.map((id, i) => id ? [promise(s, id) * 4 + Cards.byId[id].pts[0] * 0.3, i] : [-1, i]);
       const pick = opts.sort((a, b) => b[0] - a[0])[0];
@@ -102,24 +86,26 @@ if (isMainThread) {
     w.on('message', ok); w.on('error', no);
   })));
   Promise.all(jobs).then(all => {
-    const cards = {};
+    const cards = {}, wishes = {};
     for (const c of Cards.CAVERNS) {
       const runs = all.filter(x => x.cavern === c.id).flatMap(x => x.runs);
       const t = runs.map(r => r.total).sort((a, b) => a - b), at = p => t[Math.floor(p * (t.length - 1))];
       const mean = k => (runs.reduce((a, r) => a + r.by[k], 0) / runs.length).toFixed(1);
       console.log(`${c.id.padEnd(9)} hexes ${c.hexes.length}  turns ${(runs.reduce((a, r) => a + r.turn, 0) / runs.length).toFixed(1)}  ` +
         `p10 ${at(.1)} p25 ${at(.25)} p50 ${at(.5)} p75 ${at(.75)} p90 ${at(.9)} max ${at(1)}  | ` +
-        ['spring', 'moss', 'basalt', 'cap', 'amber', 'creatures', 'web', 'dust'].map(k => k + ' ' + mean(k)).join('  '));
+        ['spring', 'moss', 'basalt', 'cap', 'amber', 'creatures', 'web', 'wishes', 'dust'].map(k => k + ' ' + mean(k)).join('  '));
+      for (const r of runs) for (const w of r.wishes) { const e = wishes[w.id] = wishes[w.id] || [0, 0]; e[0]++; e[1] += w.met ? 1 : 0; }
       for (const r of runs) for (const x of r.cards) { const e = cards[x.id] = cards[x.id] || { n: 0, pts: 0, full: 0 }; e.n++; e.pts += x.pts; e.full += x.full; }
     }
     console.log(Object.entries(cards).sort((a, b) => b[1].pts / b[1].n - a[1].pts / a[1].n)
-      .map(([id, e]) => `${id} ${(e.pts / e.n).toFixed(1)} (${Math.round(100 * e.full / e.n)}% full, ${e.n}x)`).join('\n'));
+      .map(([id, e]) => `${id} ${(e.pts / e.n).toFixed(1)} (${Math.round(100 * e.full / e.n)}% full)`).join('  '));
+    console.log('wishes met: ' + Object.entries(wishes).map(([id, e]) => `${id} ${Math.round(100 * e[1] / e[0])}% of ${e[0]}`).join('  '));
   });
 } else {
   const runs = [];
   for (let g = Math.round(workerData.from); g < Math.round(workerData.to); g++) {
     const s = play(workerData.cavern, 'bot' + g), sc = UG.score(s);
-    runs.push({ total: sc.total, by: sc.by, turn: s.turn,
+    runs.push({ wishes: s.wishes.map(id => UG.wish(s, id)).map(w => ({ id: w.id, met: w.met })), total: sc.total, by: sc.by, turn: s.turn,
       cards: s.done.concat(s.held).map(c => ({ id: c.id, pts: UG.cardPoints(c), full: c.n === Cards.byId[c.id].pts.length ? 1 : 0 })) });
   }
   parentPort.postMessage({ cavern: workerData.cavern, runs });

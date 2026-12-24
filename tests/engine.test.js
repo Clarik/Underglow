@@ -122,6 +122,74 @@ test('you can follow at most four creatures; finished ones free the space', () =
   assert.equal(UG.score(s).by.creatures, 14);
 });
 
+test('letting a creature go keeps its points and returns an unsettled one to the deck', () => {
+  const s = blank();
+  s.held = [{ id: 'olm', n: 2 }, { id: 'fox', n: 0 }]; s.deck = s.deck.filter(x => x !== 'fox' && x !== 'olm');
+  const deck = s.deck.length, pts = UG.score(s).by.creatures;
+  UG.letGo(s, 0); assert.equal(UG.score(s).by.creatures, pts); assert.equal(s.done[0].id, 'olm');
+  UG.letGo(s, 0); assert.equal(s.deck.length, deck + 1); assert.equal(s.deck[0], 'fox'); assert.equal(s.done.length, 1);
+  assert.throws(() => UG.letGo(s, 0), /No such/);
+});
+
+test('an ember holds the ledges for one turn only', () => {
+  const s = blank(); assert.equal(s.embers, 1);
+  UG.prop(s); assert.equal(s.embers, 0); assert.throws(() => UG.prop(s), /already/);
+  UG.draft(s, 2); while (s.hand.length) UG.dump(s, 0);
+  const keep = [0, 1, 3].map(i => s.ledges[i].p.join()), bag = s.bag.length, ev = UG.endTurn(s);
+  assert.equal(ev.crumbled, -1); assert.deepEqual(ev.refilled, [2]); assert.equal(s.bag.length, bag - 3);
+  assert.deepEqual([0, 1, 3].map(i => s.ledges[i].p.join()), keep);
+  assert.equal(s.propped, false); assert.throws(() => UG.prop(s), /no ember/);
+  assert.equal(new Set(s.ledges.map(l => l.age)).size, 4, 'ages never tie');
+});
+
+test('an ember brings four new callers and another call', () => {
+  const s = blank(), all = () => [...s.deck, ...s.market.filter(Boolean), ...s.held.map(h => h.id)].sort();
+  UG.takeCard(s, 1); const before = s.market.filter(Boolean), cards = all();
+  UG.recall(s); assert.equal(s.market.filter(Boolean).length, 4); assert.ok(before.every(id => !s.market.includes(id)));
+  assert.deepEqual(all(), cards, 'no card is lost or doubled'); UG.takeCard(s, 0); assert.equal(s.held.length, 2);
+  assert.throws(() => UG.recall(s), /no ember/);
+});
+
+test('finishing a card earns an ember', () => {
+  const s = blank(); s.held = [{ id: 'swift', n: 1 }]; put(s, '0,0', 'basalt', 'basalt', 'basalt'); put(s, '1,0', 'basalt', 'basalt');
+  UG.settle(s, 0, '0,0'); assert.equal(s.embers, 2);
+});
+
+test('plans: building exactly what is missing makes the habitat, for every creature', () => {
+  for (const card of Cards.CREATURES) for (const c of Cards.CAVERNS) {
+    const s = blank(c.id), list = UG.plans(s, card.id); assert.ok(list.length, card.id + ' fits somewhere in ' + c.id);
+    for (const p of list) {
+      const x = UG.clone(s); let n = 0;
+      for (const cell of p.cells) for (const m of cell.need) { assert.ok(UG.canPlace(x, m, cell.k), `${card.id} ${m} on ${cell.k}`); x.hexes[cell.k].stack.push(m); n++; }
+      assert.equal(n, p.missing); assert.ok(UG.habitats(x, card.id).some(h => h.home === p.home), card.id + ' at ' + p.home);
+      assert.equal(UG.plans(x, card.id)[0].missing, 0);
+    }
+  }
+  const s = blank(); put(s, '0,0', 'stem'); put(s, '1,0', 'moss');
+  assert.deepEqual(UG.plans(s, 'lampmoth')[0].cells, [{ k: '0,0', need: ['cap'] }, { k: '1,0', need: [] }]);
+  s.hexes['0,0'].light = 'olm'; assert.ok(!UG.plans(s, 'lampmoth').some(p => p.home === '0,0'));
+});
+
+test('wishes: one of each kind per deal, scored only when met', () => {
+  for (let g = 0; g < 40; g++) assert.deepEqual(UG.newGame('cradle', g).wishes.map(id => Cards.wishById[id].kind), ['build', 'creature']);
+  const s = blank(), look = id => { const w = UG.wish(s, id); return [w.now, w.met]; };
+  for (const w of Cards.WISHES) assert.deepEqual(look(w.id), [0, false], w.id);
+  ['0,0', '1,0', '2,0', '0,1'].forEach(k => put(s, k, 'spring')); assert.deepEqual(look('pools'), [1, false]);
+  ['0,-2', '1,-2', '2,-2', '1,-3'].forEach(k => put(s, k, 'spring')); assert.deepEqual(look('pools'), [2, true]);
+  s.wishes = ['pools', 'crowd']; assert.equal(UG.score(s).by.wishes, 10); s.wishes = ['canopy', 'crowd']; assert.equal(UG.score(s).by.wishes, 0);
+  const b = blank(); put(b, '0,0', 'basalt'); put(b, '1,0', 'basalt', 'basalt'); put(b, '2,0', 'basalt', 'basalt', 'basalt'); put(b, '-2,0', 'basalt');
+  assert.equal(UG.wish(b, 'skyline').met, true); assert.equal(UG.wish(b, 'pillars').now, 4); put(b, '-3,0', 'basalt'); assert.equal(UG.wish(b, 'pillars').now, 3, 'twins do not count');
+  const c = blank(); put(c, '0,0', 'stem', 'stem', 'stem', 'cap'); put(c, '1,0', 'stem', 'stem', 'cap'); put(c, '0,1', 'spring'); put(c, '-1,0', 'moss'); put(c, '-2,0', 'moss');
+  assert.deepEqual([UG.wish(c, 'giants').met, UG.wish(c, 'canopy').met], [true, true]); assert.equal(UG.wish(c, 'shore').now, 2); assert.equal(UG.wish(c, 'carpet').now, 2);
+  c.hexes['0,0'].light = 'owlet'; c.hexes['1,0'].light = 'stag'; c.hexes['-2,0'].light = 'fox'; c.done = [{ id: 'owlet', n: 2 }, { id: 'stag', n: 1 }];
+  assert.deepEqual(['crowd', 'thread', 'kinds', 'kept', 'heights'].map(id => UG.wish(c, id).now), [3, 2, 3, 1, 2]);
+});
+
+test('a saved game from the first version still loads', () => {
+  const s = UG.newGame('fault', 9), old = UG.clone(s); old.v = 1; delete old.embers; delete old.propped; delete old.wishes;
+  assert.deepEqual(UG.restore(old), s); assert.equal(UG.restore({ v: 99 }), null); assert.equal(UG.restore(null), null);
+});
+
 test('random play always finishes legally in every cavern', () => {
   for (const c of Cards.CAVERNS) for (let g = 0; g < 60; g++) {
     const s = UG.newGame(c.id, g), rand = UG.rng('p' + g);
@@ -129,6 +197,9 @@ test('random play always finishes legally in every cavern', () => {
     const total = s.bag.length + 12;
     while (!s.over) {
       assert.ok(s.turn < 40);
+      if (rand() < .3 && UG.canProp(s)) UG.prop(s);
+      if (rand() < .3 && UG.canRecall(s)) UG.recall(s);
+      if (rand() < .2 && s.held.length) UG.letGo(s, 0);
       UG.draft(s, Math.floor(rand() * 4));
       if (s.held.length < 4) UG.takeCard(s, Math.floor(rand() * 4));
       while (s.hand.length) {
@@ -142,6 +213,8 @@ test('random play always finishes legally in every cavern', () => {
       UG.endTurn(s);
       const sc = UG.score(s);
       assert.equal(sc.total, sc.parts.reduce((a, p) => a + p.pts, 0));
+      const ids = [...s.deck, ...s.market.filter(Boolean), ...s.held.map(h => h.id), ...s.done.map(h => h.id)];
+      assert.equal(ids.length, 24); assert.equal(new Set(ids).size, 24, 'every creature is in exactly one place');
     }
     assert.equal(total, 126);
     assert.throws(() => UG.draft(s, 0), /over/);
