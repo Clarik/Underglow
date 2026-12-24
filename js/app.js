@@ -9,7 +9,7 @@
   };
   const calmQuery = matchMedia('(prefers-reduced-motion: reduce)');
   let S = null, past = [], sel = -1, choosing = -1, busy = false, inMenu = true, tab = 'market', cursor = -1, shown = 0, hoverLedge = -1;
-  let pin = null, hoverCard = null, armed = false, results = false, wished = new Set(), autoTimer = 0, late = false, omenText = ''; // late: the cave has struck but the page has not shown it yet
+  let pin = null, hoverCard = null, armed = false, results = false, wished = new Set(), autoTimer = 0, late = false, omenText = '', tookBack = false; // late: the cave has struck but the page has not shown it yet
   const plotOf = s => (s.scenario ? Plots.byId[s.scenario] : null), titleOf = s => (plotOf(s) || cavernOf(s)).name, NUM = ['no', 'one', 'two', 'three', 'four'];
   const nameOf = id => Cards.byId[id].name, cavernOf = s => Cards.CAVERNS.find(c => c.id === s.cavern), phone = () => innerWidth <= 900;
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`, readyCards = () => S.held.filter(c => UG.habitats(S, c.id).length);
@@ -149,7 +149,7 @@
     const done = S.drafted && !S.hand.length, end = $('endBtn'); $('undoBtn').disabled = busy || !past.length; $('dumpBtn').hidden = !S.hand.length || S.over;
     end.textContent = S.over ? 'Results' : done && UG.finishing(S) ? 'Finish' : 'End turn'; end.disabled = S.over ? !results : busy || !done;
     $('holdBtn').innerHTML = `Hold it ${flame}`; $('holdBtn').hidden = !UG.canProp(S); $('holdBtn').title = 'Spend an ember: nothing crumbles this turn'; $('doom').classList.toggle('held', S.propped); $('doom').firstElementChild.textContent = S.propped ? 'Held this turn' : 'Crumbles next';
-    if (opts.autoEnd && free() && done && !UG.finishing(S) && !readyCards().length && (S.took || S.held.length >= UG.hold(S) || !S.market.some(Boolean))) autoTimer = setTimeout(() => { if (free() && !document.querySelector('dialog[open]')) endTurn(); }, 900);
+    if (opts.autoEnd && !tookBack && free() && done && !UG.finishing(S) && !readyCards().length && (S.took || S.held.length >= UG.hold(S) || !S.market.some(Boolean))) autoTimer = setTimeout(() => { if (free() && !document.querySelector('dialog[open]')) endTurn(); }, 900);
     tips();
   }
   /** Hexes that a goal names, and the one the cave will strike next. */
@@ -158,7 +158,7 @@
     if (busy && (S.omen || late)) return; const turns = o ? o.turn - S.turn : 0, covered = !!o && S.hexes[o.k].stack.length > 0; Scene.setMarks(named, o ? { k: o.k, kind: e.kind, m: e.m, soon: turns === 0, covered } : null);
     omenText = !o ? '' : covered ? 'Safe' : `${e.kind === 'cave' ? 'Falls' : { spring: 'Spring', moss: 'Moss', basalt: 'Rock' }[e.m]} ${turns ? (turns === 1 ? 'next turn' : `in ${turns} turns`) : 'this turn'}`; const b = $('omen'); b.hidden = !o; b.half = 0; if (o) { b.textContent = omenText; b.className = covered ? 'safe' : e.kind === 'cave' ? 'cave' : e.m; }
   }
-  function act(fn) { const was = JSON.stringify(S), out = fn(); past.push(was); store.set('save', S); return out; }
+  function act(fn) { const was = JSON.stringify(S), out = fn(); past.push(was); tookBack = false; store.set('save', S); return out; }
 
   /* ---------- numbers and labels that float over the floor ---------- */
   function pop(at, text, colour, delay = 0) {
@@ -241,7 +241,8 @@
   }
   const floorOf = s => JSON.stringify([s.hexes, s.ledges, s.hand, s.propped]);
   function undo() {
-    if (busy || !past.length || inMenu || S.over) return; const was = floorOf(S); S = JSON.parse(past.pop()); store.set('save', S); sel = S.hand.length ? 0 : -1; choosing = -1; hoverCard = null; setLabel(null); Sound.play('undo'); if (floorOf(S) !== was) Scene.rewind(S); refresh(true);
+    if (busy || !past.length || inMenu || S.over) return; const was = floorOf(S); S = JSON.parse(past.pop()); tookBack = true; // whoever takes something back is not done yet
+    store.set('save', S); sel = S.hand.length ? 0 : -1; choosing = -1; hoverCard = null; setLabel(null); Sound.play('undo'); if (floorOf(S) !== was) Scene.rewind(S); refresh(true);
   }
 
   /* ---------- the end ---------- */
@@ -323,7 +324,7 @@
     Scene.showLedges(false); Scene.sway(.16); insets(); Scene.load(demo(), true); Scene.danger(-1); Scene.highlight([]);
   }
   async function enter(state) {
-    Sound.start(); clearTimeout(autoTimer); S = state; past = []; sel = S.hand.length ? 0 : -1; choosing = -1; shown = UG.score(S).total; tab = 'market'; late = false; hoverLedge = -1; hoverCard = pin = null; results = false; inMenu = false; busy = true;
+    Sound.start(); clearTimeout(autoTimer); S = state; past = []; tookBack = false; sel = S.hand.length ? 0 : -1; choosing = -1; shown = UG.score(S).total; tab = 'market'; late = false; hoverLedge = -1; hoverCard = pin = null; results = false; inMenu = false; busy = true;
     if ($('end').open) $('end').close(); setLabel(null); $('float').querySelectorAll('.pop').forEach(p => p.remove()); $('menu').classList.add('gone'); setTimeout(() => { if (!inMenu) $('menu').hidden = true; }, 620); $('game').hidden = false; $('scorePanel').hidden = true; $('scoreBtn').setAttribute('aria-expanded', 'false');
     document.querySelectorAll('.list').forEach(l => { l.innerHTML = ''; }); Scene.showLedges(true); Scene.sway(0); renderAims(); insets(); store.set('save', S); const game = S, go = Scene.load(S, true); refresh(true);
     await go; if (S !== game || inMenu) return; busy = false; refresh(true);

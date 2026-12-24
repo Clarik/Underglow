@@ -18,13 +18,12 @@
     if (applied !== opts.graphics) { applied = opts.graphics; Scene.setQuality(hq ? 'high' : opts.graphics); } store.set('opts', opts);
   }
 
-  let onClose = null;
-  function open(html, closed) {
-    $('panelBody').innerHTML = html; onClose = closed || null; if (!$('panel').open) $('panel').showModal(); $('panel').scrollTop = 0;
+  function open(html) {
+    $('panelBody').innerHTML = html; if (!$('panel').open) $('panel').showModal(); $('panel').scrollTop = 0;
     $('panelBody').querySelectorAll('[data-close]').forEach(b => { b.onclick = () => $('panel').close(); });
   }
   $('panel').addEventListener('click', e => { if (e.target === $('panel')) $('panel').close(); });
-  $('panel').addEventListener('close', () => { const f = onClose; onClose = null; if (f) f(); });
+  $('panel').addEventListener('close', () => { if (api.changed) api.changed(); });
 
   function help() {
     const { icon, NAMES, flame, lantern } = Draw;
@@ -74,7 +73,7 @@
       ${radio(['speed', 'Animation'], opts.fast ? 'fast' : 'normal', [['normal', 'Normal'], ['fast', 'Fast']])}${radio(['graphics', 'Graphics'], opts.graphics, [['auto', 'Adjust to this computer'], ['high', 'Always high'], ['low', 'Low']])}
       <label class="check"><input type="checkbox" id="setAuto"${opts.autoEnd ? ' checked' : ''}> End the turn by itself when nothing is left to do</label>
       <label class="check"><input type="checkbox" id="setTips"${opts.tips ? ' checked' : ''}> Show tips while I play</label></div>
-      <div class="row"><button class="main" data-close>Close</button></div>`, () => { if (api.changed) api.changed(); });
+      <div class="row"><button class="main" data-close>Close</button></div>`);
     $('setSfx').oninput = e => { opts.sfx = e.target.value / 10; Sound.start(); apply(); Sound.play('click'); }; $('setMusic').oninput = e => { opts.music = e.target.value / 10; Sound.start(); apply(); };
     $('setMute').onchange = e => { opts.mute = e.target.checked; apply(); }; $('setAuto').onchange = e => { opts.autoEnd = e.target.checked; apply(); };
     $('setTips').onchange = e => { opts.tips = e.target.checked; if (opts.tips) opts.seenTips = {}; apply(); };

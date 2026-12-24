@@ -70,6 +70,14 @@ const CASES = {
   async needed() {
     const plot = Plots.LIST.find(x => (x.held || []).length && x.goals.some(g => g.t === 'lit' && g.of)), s = UG.begin(plot); const { p, text, check, finish, go } = await table('needed', s); const id = plot.goals.find(g => g.of).of, i = s.held.findIndex(c => c.id === id);
     await p.click(`#held .card:nth-child(${i + 1}) .letgo`); await go(.2); check(/goal/i.test(await text('#prompt')), `${plot.id} says: ${await text('#prompt')}`); await finish('warns when a goal needs the creature you let go');
+  },
+  /** Ending turns by itself: also after a dialog closes, and never right after an undo. */
+  async auto() {
+    const s = placed(deal()); s.took = true; const { p, state, check, finish, go } = await table('auto', s, { opts: { autoEnd: true } });
+    await p.keyboard.press('h'); await p.waitForTimeout(1100); check((await state()).turn === 1, 'the turn ended behind the dialog'); await p.keyboard.press('Escape'); await p.waitForTimeout(1200); check((await state()).turn === 2, 'the turn never ended once the dialog closed');
+    await go(4); await p.keyboard.press('1'); await go(1); await p.click('#market .card .body'); for (let n = 0; n < 2; n++) { await p.click('#dumpBtn'); await go(.2); }
+    await p.evaluate(() => { document.getElementById('dumpBtn').click(); document.getElementById('holdBtn').click(); document.getElementById('undoBtn').click(); }); await p.waitForTimeout(1300); // back to a turn with nothing left to do
+    check((await state()).turn === 2, 'the turn ended right after an undo'); await finish('ending turns by itself waits for dialogs and for undo');
   }
 };
 
