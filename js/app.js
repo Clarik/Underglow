@@ -124,10 +124,11 @@
     if (S.over || busy) return say('');
     if (choosing >= 0) return say(`Choose a ringed hex for the ${nameOf(S.held[choosing].id)}.`);
     if (S.hand.length) return say(`Place the ${NAMES[S.hand[sel]] || 'piece'}.${S.hand.length > 1 ? ` ${S.hand.length} left.` : ' Last piece.'}`);
-    if (!S.drafted) return say(UG.lastTurn(S) ? 'Take a cluster. This is the last turn.' : UG.openCount(S) - 3 <= UG.END_OPEN ? 'Take a cluster. This could be the last turn.' : 'Take a cluster.');
+    if (!S.drafted) return say(UG.finishing(S) ? 'Take a cluster. This is the last turn.' : UG.openCount(S) - 3 <= UG.END_OPEN ? 'Take a cluster. This could be the last turn.' : 'Take a cluster.');
     if (readyCards().length) return say('A creature can settle. Click its card.');
     if (!S.took && S.market.some(Boolean)) return say(S.held.length < UG.hold(S) ? 'Call a creature, or end the turn.' : 'Let a creature go to call another, or end the turn.');
-    say(UG.finishing(S) ? (UG.lastTurn(S) ? 'That was the last turn. Finish when you are ready.' : 'The floor is full. Finish when you are ready.') : 'All done. End the turn.');
+    if (!UG.finishing(S)) return say('All done. End the turn.');
+    say(`${UG.openCount(S) <= UG.END_OPEN ? 'The floor is full.' : UG.lastTurn(S) ? 'That was the last turn.' : S.bag.length < UG.CLUSTER * 2 ? 'The bag is empty.' : 'The next strike of the cave ends the game.'} Finish when you are ready.`);
   }
   function planFor(id, home) { const list = UG.plans(S, id); return (home && list.find(p => p.home === home)) || list[0] || null; }
   function hints() {

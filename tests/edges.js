@@ -51,6 +51,15 @@ const CASES = {
   async choosing() {
     const s = follow(deal(), 'owlet'); build(s, 'owlet'); build(s, 'owlet'); const { p, check, finish } = await table('choosing', s); check(UG.habitats(s, 'owlet').length > 1, 'two homes');
     await twice(p, '#held .card .body'); check(await p.evaluate(() => !!document.querySelector('.card.choosing')), 'the choice was closed again'); await finish('a double click still lets you choose a home');
+  },
+  /** Say the right reason when the game is about to end. */
+  async reasons() {
+    const bag = placed(deal()); bag.took = true; bag.bag.length = 3; const { p, text, check, finish, go, resume } = await table('reasons', bag); check(/bag/i.test(await text('#prompt')), 'the bag is empty, but it says: ' + await text('#prompt'));
+    const again = async (s, want, m) => { await p.evaluate(x => localStorage.setItem('underglow.save', JSON.stringify(x)), s); await p.reload(); await p.evaluate(() => UGScene.pause()); await go(.2); await resume(); check(want.test(await text('#prompt')), `${m}, but it says: ${await text('#prompt')}`); };
+    const full = placed(deal()); full.took = true; Object.values(full.hexes).slice(2).forEach(h => { if (!h.stack.length) h.stack = ['moss']; }); await again(full, /floor is full/i, 'the floor is full');
+    const plot = Plots.LIST.find(x => (x.rules || {}).event && x.rules.event.kind === 'cave'), cave = placed(UG.begin(plot)); cave.took = true; cave.held = []; cave.omen.turn = 1; Object.keys(cave.hexes).filter(k => !cave.hexes[k].stack.length && k !== cave.omen.k).slice(2).forEach(k => { cave.hexes[k].stack = ['moss']; }); await again(cave, /strike of the cave/i, 'the cave is about to end it');
+    const last = deal(); last.bag.length = 3; await again(last, /last turn/i, 'a turn that starts with an empty bag is the last'); await again(deal(), /^Take a cluster\.$/, 'the first turn');
+    await finish('it says why the game is about to end');
   }
 };
 
