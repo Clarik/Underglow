@@ -39,17 +39,18 @@
   }
 
   /* ---------- setup ---------- */
-  function newGame(cavernId, seed) {
-    const cavern = Cards.CAVERNS.find(c => c.id === cavernId) || Cards.CAVERNS[0];
-    const rand = rng(cavern.id + ':' + seed);
-    const bag = [];
-    for (const m of MATERIALS) for (let i = 0; i < BAG[m]; i++) bag.push(m);
+  /** A scenario (see scenarios.js) changes the floor, the bag, the callers or the rules, and has goals in place of wishes. */
+  function newGame(cavernId, seed, scenario) {
+    const plot = scenario || {}, cavern = plot.map || Cards.CAVERNS.find(c => c.id === cavernId) || Cards.CAVERNS[0];
+    const rand = rng((plot.id || cavern.id) + ':' + seed);
+    const bag = [], amount = Object.assign({}, BAG, plot.bag), shelves = plot.ledges || LEDGES;
+    for (const m of MATERIALS) for (let i = 0; i < amount[m]; i++) bag.push(m);
     shuffle(bag, rand);
-    const deck = shuffle(Cards.CREATURES.map(c => c.id), rand);
-    const hexes = {};
+    const friends = plot.held || [], deck = shuffle((plot.deck || Cards.CREATURES.map(c => c.id)).filter(id => !friends.includes(id)), rand);
+    const hexes = {}, ruins = Object.assign({}, cavern.native, plot.start);
     for (const [q, r] of cavern.hexes) {
       const k = key(q, r);
-      hexes[k] = { stack: (cavern.native[k] || []).slice(), light: null };
+      hexes[k] = { stack: (ruins[k] || []).slice(), light: null };
     }
     const s = {
       v: VERSION, cavern: cavern.id, seed: String(seed), hexes, bag, deck,
@@ -57,14 +58,37 @@
       hand: [], drafted: false, took: false, turn: 1, dust: 0, over: false,
       embers: EMBERS, propped: false, wishes: []
     };
-    for (let i = 0; i < LEDGES; i++) s.ledges.push({ p: bag.splice(-CLUSTER), age: LEDGES - 1 - i });
-    for (let i = 0; i < MARKET; i++) s.market.push(deck.pop());
+    for (let i = 0; i < shelves; i++) s.ledges.push({ p: bag.splice(-CLUSTER), age: shelves - 1 - i });
+    for (let i = 0; i < MARKET; i++) s.market.push(deck.pop() || null);
+    if (scenario) return setUp(s, scenario, rand);
     for (const kind of ['build', 'creature']) {
       const list = Cards.WISHES.filter(w => w.kind === kind);
       s.wishes.push(list[Math.floor(rand() * list.length)].id);
     }
     return s;
   }
+  const begin = (scenario, seed) => newGame(null, seed === undefined ? scenario.deal : seed, scenario);
+  function setUp(s, plot, rand) {
+    s.scenario = plot.id; s.goals = clone(plot.goals); s.marks = plot.marks.slice(); s.rules = clone(plot.rules || {});
+    s.held = (plot.held || []).map(id => ({ id, n: 0 }));
+    if (plot.embers !== undefined) s.embers = plot.embers;
+    if (s.rules.event) { // hexes that a goal names are never struck
+      const safe = s.goals.flatMap(g => g.keys || []);
+      s.omens = shuffle(Object.keys(s.hexes).filter(k => !safe.includes(k)), rand); s.omen = nextOmen(s);
+    }
+    return s;
+  }
+  const hold = s => (s.rules && s.rules.hold) || HOLD;
+  const lastTurn = s => !!(s.rules && s.rules.turns) && s.turn >= s.rules.turns;
+  /** The hex that the cave will strike next, and the turn it happens. Only open hexes are ever marked. */
+  function nextOmen(s) {
+    for (let i = s.omens.length; i > 0; i--) {
+      const k = s.omens.shift(); if (!s.hexes[k]) continue;
+      s.omens.push(k); if (!s.hexes[k].stack.length) return { k, turn: s.turn + s.rules.event.every - 1 };
+    }
+    return null;
+  }
+  const struck = s => !!s.omen && s.turn >= s.omen.turn && !!s.hexes[s.omen.k] && !s.hexes[s.omen.k].stack.length;
   /** Bring a saved game up to date, or return null if it cannot be used. */
   function restore(s) {
     if (!s || typeof s !== 'object' || !s.hexes || !Array.isArray(s.ledges) || !Array.isArray(s.held)) return null;
@@ -119,7 +143,7 @@
     need(!s.over, 'The game is over.');
     need(!s.took, 'You already called a creature this turn.');
     need(s.market[i], 'No creature there.');
-    need(s.held.length < HOLD, 'You can only follow four creatures at once.');
+    need(s.held.length < hold(s), `You can only follow ${['', 'one', 'two', 'three', 'four'][hold(s)]} creatures at once.`);
     s.held.push({ id: s.market[i], n: 0 });
     s.market[i] = null;
     s.took = true;
@@ -245,17 +269,23 @@
     return best;
   }
   /** Would ending the turn now end the game? */
-  const finishing = s => openCount(s) <= END_OPEN || s.bag.length < CLUSTER * 2;
+  const spent = s => openCount(s) <= END_OPEN || s.bag.length < CLUSTER * 2 || lastTurn(s);
+  const finishing = s => spent(s) || (struck(s) && openCount(s) - 1 <= END_OPEN);
   function endTurn(s) {
     need(!s.over, 'The game is over.');
     need(s.drafted, 'Take a cluster first.');
     need(!s.hand.length, 'Place your pieces first.');
     const ev = { crumbled: s.propped ? -1 : crumbling(s), held: s.propped, lost: null, refilled: [], arrived: -1, over: false, why: '' };
     if (ev.crumbled >= 0) { ev.lost = s.ledges[ev.crumbled].p; s.ledges[ev.crumbled] = null; }
-    const floorFull = openCount(s) <= END_OPEN;
-    if (finishing(s)) {
-      s.over = ev.over = true;
-      ev.why = floorFull ? 'floor' : 'bag';
+    // The cave moves only if the game is still going. A covered hex is safe.
+    if (!spent(s) && s.omen && s.turn >= s.omen.turn) {
+      const { k } = s.omen, { kind, m } = s.rules.event; ev.event = { kind, m, k, hit: struck(s) };
+      if (ev.event.hit) { if (kind === 'cave') delete s.hexes[k]; else s.hexes[k].stack.push(m); }
+      s.omen = null;
+    }
+    if (spent(s)) {
+      s.over = ev.over = true; s.omen = null;
+      ev.why = openCount(s) <= END_OPEN ? 'floor' : lastTurn(s) ? 'turns' : 'bag';
       return ev;
     }
     for (const l of s.ledges) if (l) l.age++;
@@ -265,6 +295,7 @@
     const gap = s.market.indexOf(null);
     if (gap >= 0 && s.deck.length) { s.market[gap] = s.deck.pop(); ev.arrived = gap; }
     s.turn++; s.drafted = false; s.took = false; s.propped = false;
+    if (s.omens && !s.omen) s.omen = nextOmen(s);
     return ev;
   }
 
@@ -343,13 +374,52 @@
     for (const p of parts) by[p.cat] += p.pts;
     return { total: Object.values(by).reduce((a, b) => a + b, 0), by, parts };
   }
+  /* ---------- scenario goals ---------- */
+  const FLOOR = ['spring', 'moss', 'basalt', 'cap', 'amber'];
+  // Each returns the hexes that count, or { now, keys } when the hexes are not what is counted
+  const COUNT = {
+    score: (s, g, x) => ({ now: x.sum(() => true), keys: [] }),
+    cat: (s, g, x) => ({ now: x.sum(p => p.cat === g.of), keys: x.parts.filter(p => p.cat === g.of && p.pts > 0).flatMap(p => p.keys) }),
+    cats: (s, g, x) => { const good = FLOOR.filter(c => x.sum(p => p.cat === c) >= g.per); return { now: good.length, keys: x.parts.filter(p => good.includes(p.cat) && p.pts > 0).flatMap(p => p.keys) }; },
+    lit: (s, g, x) => x.lit.filter(k => (!g.of || s.hexes[k].light === g.of) && (!g.on || top(s.hexes[k]) === g.on) && (!g.h || x.tall(k) >= g.h)),
+    kinds: (s, g, x) => ({ now: new Set(x.lit.map(k => s.hexes[k].light)).size, keys: x.lit }),
+    kept: (s, g, x) => { const f = s.done.filter(c => c.n >= Cards.byId[c.id].pts.length).map(c => c.id); return { now: f.length, keys: x.lit.filter(k => f.includes(s.hexes[k].light)) }; },
+    web: s => groups(s, h => !!h.light).sort((a, b) => b.length - a.length)[0] || [],
+    link: (s, g) => { const touch = w => g.sides.filter(side => side.some(k => w.includes(k))).length, w = groups(s, h => !!h.light).sort((a, b) => touch(b) - touch(a) || b.length - a.length)[0]; return { now: w ? touch(w) : 0, keys: w || [] }; },
+    each: (s, g, x) => { const good = g.sides.filter(side => side.filter(k => x.lit.includes(k)).length >= g.per); return { now: good.length, keys: x.lit }; },
+    caps: (s, g, x) => x.is('cap').filter(k => x.tall(k) >= g.h),
+    pools: s => { const p = groups(s, h => top(h) === 'spring').filter(w => w.length >= 4); return { now: p.length, keys: p.flat() }; },
+    patch: (s, g) => groups(s, h => top(h) === g.of).sort((a, b) => b.length - a.length)[0] || [],
+    pillars: (s, g, x) => x.parts.filter(p => p.cat === 'basalt' && p.pts > 0 && x.tall(p.keys[0]) >= (g.h || 1)).map(p => p.keys[0]),
+    seams: (s, g, x) => x.parts.filter(p => p.cat === 'amber' && p.pts >= g.per).map(p => p.keys[0]),
+    beside: (s, g, x) => x.is(g.of).filter(k => neighbours(s, k).some(n => top(s.hexes[n]) === g.by)),
+    at: (s, g, x) => g.keys.filter(k => s.hexes[k] && (g.of ? top(s.hexes[k]) === g.of && x.tall(k) >= (g.h || 1) : !!s.hexes[k].light)),
+    embers: s => ({ now: s.embers, keys: [] }),
+    dust: s => ({ now: s.dust, keys: [] }),
+    bare: (s, g, x) => x.is('stem')
+  };
+  /** How far along a goal is: { now, goal, met, limit, keys }. A goal with max is a limit to stay within. */
+  function goal(s, g, base) {
+    const parts = base || baseParts(s), all = Object.keys(s.hexes), x = {
+      parts, tall: k => s.hexes[k].stack.length, lit: all.filter(k => s.hexes[k].light), is: m => all.filter(k => top(s.hexes[k]) === m),
+      sum: test => parts.reduce((a, p) => a + (test(p) ? p.pts : 0), 0)
+    };
+    const r = COUNT[g.t](s, g, x), keys = Array.isArray(r) ? r : r.keys, now = Array.isArray(r) ? r.length : r.now, limit = g.max !== undefined;
+    return { now, goal: limit ? g.max : g.n, met: limit ? now <= g.max : now >= g.n, limit, keys };
+  }
+  const goals = (s, base) => { const parts = base || baseParts(s); return (s.goals || []).map(g => goal(s, g, parts)); };
+
   const starsAt = (cavernId, total) => Cards.CAVERNS.find(x => x.id === cavernId).stars.filter(x => total >= x).length;
-  const stars = s => starsAt(s.cavern, score(s).total);
+  /** In a scenario the first star is for meeting every goal, and the others for points on top of that. */
+  function stars(s) {
+    if (!s.goals) return starsAt(s.cavern, score(s).total);
+    const sc = score(s); return goals(s).every(g => g.met) ? 1 + s.marks.filter(x => sc.total >= x).length : 0;
+  }
 
   return {
     MATERIALS, BAG, LEDGES, CLUSTER, MARKET, HOLD, END_OPEN, DIRS, POOL, PILLAR, CAP,
-    key, unkey, top, rng, newGame, clone, canPlace, spotsFor, openCount, draft, place, dump,
-    restore, takeCard, letGo, canProp, prop, canRecall, recall, orientations, habitats, plans, settle,
-    crumbling, finishing, endTurn, neighbours, wish, score, cardPoints, stars, starsAt
+    key, unkey, top, rng, newGame, begin, hold, lastTurn, clone, canPlace, spotsFor, openCount, draft, place, dump,
+    restore, takeCard, letGo, canProp, prop, canRecall, recall, orientations, sites, habitats, plans, settle,
+    crumbling, finishing, endTurn, neighbours, wish, goal, goals, score, cardPoints, stars, starsAt
   };
 });

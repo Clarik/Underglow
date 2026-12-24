@@ -4,80 +4,7 @@ const { Worker, isMainThread, parentPort, workerData } = require('node:worker_th
 const UG = require('../js/engine.js');
 const Cards = require('../js/cards.js');
 
-// How close a followed creature is to its next home: 0..1
-const size = Object.fromEntries(Cards.CREATURES.map(c => [c.id, c.cells.reduce((n, x) => n + (x.h || 1), 0)]));
-const promise = (s, id) => { const p = UG.plans(s, id)[0]; return p ? Math.max(.1, 1 - p.missing / size[id]) : 0; };
-const potential = h => {
-  if (h.light) return 0;
-  const t = UG.top(h), n = h.stack.length;
-  return t === 'stem' ? [0, 1.2, 2.6, 4][n] : t === 'basalt' ? [0, 1, 1.2, 0][n] : 0;
-};
-function value(s) {
-  let v = UG.score(s).total;
-  for (const h of Object.values(s.hexes)) v += potential(h);
-  for (const c of s.held) {
-    const pts = Cards.byId[c.id].pts;
-    const next = pts[c.n] - (c.n ? pts[c.n - 1] : 0);
-    v += next * 0.75 * promise(s, c.id) ** 2;
-  }
-  for (const id of s.wishes) { const w = UG.wish(s, id); if (!w.met) v += w.pts * .6 * (w.now / w.goal) ** 2; }
-  return v;
-}
-function settleAll(s) {
-  for (let again = true; again;) {
-    again = false;
-    for (let i = 0; i < s.held.length; i++) {
-      const spots = UG.habitats(s, s.held[i].id);
-      if (!spots.length) continue;
-      const home = spots.map(x => { const c = UG.clone(s); UG.settle(c, i, x.home); return [UG.score(c).total, x.home]; })
-        .sort((a, b) => b[0] - a[0])[0][1];
-      UG.settle(s, i, home); again = true; break;
-    }
-  }
-}
-function placeGreedy(s) {
-  while (s.hand.length) {
-    let best = null;
-    const tried = new Set();
-    s.hand.forEach((m, i) => {
-      if (tried.has(m)) return; tried.add(m);
-      for (const k of UG.spotsFor(s, m)) {
-        s.hexes[k].stack.push(m);
-        const v = value(s);
-        s.hexes[k].stack.pop();
-        if (!best || v > best.v) best = { v, i, k };
-      }
-    });
-    if (best) UG.place(s, best.i, best.k); else UG.dump(s, 0);
-    settleAll(s);
-  }
-}
-function play(cavern, seed) {
-  let s = UG.newGame(cavern, seed);
-  while (!s.over) {
-    if (s.held.length === UG.HOLD) {
-      const dead = s.held.map((c, i) => [promise(s, c.id) * (Cards.byId[c.id].pts[c.n] - (c.n ? Cards.byId[c.id].pts[c.n - 1] : 0)), i]).sort((a, b) => a[0] - b[0])[0];
-      if (dead[0] < 1.2) UG.letGo(s, dead[1]);
-    }
-    if (UG.canRecall(s) && s.turn > 2 && s.held.length < UG.HOLD && s.market.every(id => !id || promise(s, id) < .5)) UG.recall(s);
-    if (s.held.length < UG.HOLD) {
-      const opts = s.market.map((id, i) => id ? [promise(s, id) * 4 + Cards.byId[id].pts[0] * 0.3, i] : [-1, i]);
-      const pick = opts.sort((a, b) => b[0] - a[0])[0];
-      if (pick[0] >= 0) UG.takeCard(s, pick[1]);
-    }
-    settleAll(s);
-    let best = null;
-    for (let i = 0; i < UG.LEDGES; i++) {
-      const c = UG.clone(s);
-      UG.draft(c, i); placeGreedy(c);
-      const v = value(c);
-      if (!best || v > best.v) best = { v, c };
-    }
-    s = best.c;
-    UG.endTurn(s);
-  }
-  return s;
-}
+const { play } = require('./player.js');
 
 if (isMainThread) {
   const games = Number(process.argv[2]) || 60;
@@ -104,7 +31,7 @@ if (isMainThread) {
 } else {
   const runs = [];
   for (let g = Math.round(workerData.from); g < Math.round(workerData.to); g++) {
-    const s = play(workerData.cavern, 'bot' + g), sc = UG.score(s);
+    const { s } = play(UG.newGame(workerData.cavern, 'bot' + g)), sc = UG.score(s);
     runs.push({ wishes: s.wishes.map(id => UG.wish(s, id)).map(w => ({ id: w.id, met: w.met })), total: sc.total, by: sc.by, turn: s.turn,
       cards: s.done.concat(s.held).map(c => ({ id: c.id, pts: UG.cardPoints(c), full: c.n === Cards.byId[c.id].pts.length ? 1 : 0 })) });
   }
