@@ -5,7 +5,7 @@
   let ac, out, wet, fx, music, opts = { sfx: .7, music: .5, mute: false }, timer = null, step = 4;
 
   function start() {
-    if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+    if (ac) return wake();
     const AC = root.AudioContext || root.webkitAudioContext; if (!AC) return;
     ac = new AC(); out = ac.createGain(); out.gain.value = .7;
     const comp = ac.createDynamicsCompressor(); out.connect(comp).connect(ac.destination);
@@ -16,6 +16,9 @@
     fx = ac.createGain(); fx.connect(out); fx.connect(wet);
     music = ac.createGain(); music.gain.value = 0; music.connect(out); music.connect(wet); pad(); apply();
   }
+  /** Silent while the page is hidden. Phones also stop the sound for a call, so any touch brings it back. */
+  function wake() { if (ac && ac.state !== (document.hidden ? 'suspended' : 'running')) (document.hidden ? ac.suspend() : ac.resume()).catch(() => {}); }
+  document.addEventListener('visibilitychange', wake); root.addEventListener('pointerdown', wake, true); root.addEventListener('keydown', wake, true);
   const on = () => opts.music > 0 && !opts.mute;
   function apply() {
     if (!ac) return; music.gain.setTargetAtTime(opts.mute ? 0 : opts.music, ac.currentTime, .3);

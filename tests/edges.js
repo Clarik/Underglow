@@ -120,6 +120,12 @@ const CASES = {
     }
     await load('odd settings', { opts: { sfx: 900, music: -4, graphics: 'x', seenTips: 'no' } }); check(await p.evaluate(() => UGPanels.opts.sfx <= 1 && UGPanels.opts.music >= 0), 'volumes stay in range'); await p.click('[data-cavern=cradle]'); await go(3); if (await p.isVisible('#tipOk')) await p.click('#tipOk');
     await p.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }); }); await p.reload(); await p.evaluate(() => UGScene.pause()); await p.click('[data-cavern=cradle]'); await go(3); await p.keyboard.press('1'); await go(1); check((await state()).drafted, 'playable when storage is blocked'); await finish('opens and plays with damaged, foreign or blocked storage');
+  },
+  /** No music from a tab that is not on show, and sound comes back by itself afterwards. */
+  async quiet() {
+    const { p, check, finish, go } = await table('quiet', null); await p.evaluate(() => { const Real = window.AudioContext; window.AudioContext = function () { return (window.ac = new Real()); }; }); await p.click('[data-cavern=cradle]'); await go(3); await p.waitForTimeout(300);
+    const show = on => p.evaluate(x => { Object.defineProperty(document, 'hidden', { configurable: true, value: !x }); document.dispatchEvent(new Event('visibilitychange')); }, on), is = async (want, m) => { await p.waitForTimeout(400); const now = await p.evaluate(() => window.ac.state); check(now === want, `${m}: ${now}`); };
+    await is('running', 'in a game'); await show(false); await is('suspended', 'hidden'); await show(true); await is('running', 'shown again'); await p.evaluate(() => window.ac.suspend()); await is('suspended', 'interrupted by the system'); await p.mouse.click(640, 300); await is('running', 'after the next click'); await finish('sound pauses with the tab and comes back');
   }
 };
 
