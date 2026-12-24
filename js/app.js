@@ -249,10 +249,10 @@
   /** Write the result down at once, so closing the page during the count loses nothing. */
   function record() {
     const total = UG.score(S).total, stars = UG.stars(S), shelf = S.goals ? 'scen' : 'best', id = S.scenario || S.cavern, counts = !S.goals || stars > 0; // a scenario's score counts only once it is won
-    const best = store.get(shelf, {}) || {}, was = best[id] || { score: 0, stars: 0, plays: 0 }, guide = store.get('guide', {}) || {};
-    best[id] = { score: Math.max(was.score, counts ? total : 0), stars: Math.max(was.stars, stars), plays: (was.plays || 0) + 1 }; store.set(shelf, best);
+    const best = Panels.table(shelf), was = best[id] || { score: 0, stars: 0, plays: 0 }, guide = Panels.table('guide');
+    best[id] = { score: Math.max(was.score, counts ? total : 0), stars: Math.max(was.stars, stars), plays: was.plays + 1 }; store.set(shelf, best);
     for (const h of Object.values(S.hexes)) if (h.light) { const g = guide[h.light] = guide[h.light] || { lit: 0, full: 0 }; g.lit++; }
-    for (const c of S.done) if (c.n >= Cards.byId[c.id].pts.length) guide[c.id].full++; store.set('guide', guide); store.drop('save');
+    for (const c of S.done) if (c.n >= Cards.byId[c.id].pts.length) { const g = guide[c.id] = guide[c.id] || { lit: 0, full: 0 }; g.full++; } store.set('guide', guide); store.drop('save');
     return { was, total, stars, first: !was.score, better: total > was.score };
   }
   const endButtons = (plot, stars) => (stars && plot.no < Plots.LIST.length ? '<button class="main" id="nextPlot">Next scenario</button><button id="same">Same deal again</button>' : '<button class="main" id="same">Try this deal again</button>') + '<button id="again">Another deal</button>';
@@ -318,7 +318,7 @@
   }
   function openMenu() {
     inMenu = true; busy = false; clearTimeout(autoTimer); tipNow = null; $('tipBox').hidden = true; setLabel(null); $('game').hidden = true; $('menu').hidden = false; $('menu').classList.remove('gone'); $('scorePanel').hidden = true; $('scoreBtn').setAttribute('aria-expanded', 'false');
-    const best = store.get('best', {}) || {}, saved = savedGame(); $('continueBtn').hidden = !(saved && !saved.over); if (saved) $('continueBtn').textContent = `Continue ${titleOf(saved)}, turn ${saved.turn}`;
+    const best = Panels.table('best'), saved = savedGame(); $('continueBtn').hidden = !(saved && !saved.over); if (saved) $('continueBtn').textContent = `Continue ${titleOf(saved)}, turn ${saved.turn}`;
     const got = Panels.records(), won = Plots.LIST.filter(x => got[x.id] && got[x.id].stars).length; $('scenBtn').innerHTML = `${lantern(true)}<strong>Scenarios</strong><span>${Plots.LIST.length} deals with goals and rules of their own.${won ? ` ${won} finished.` : ''}</span>`;
     $('caverns').innerHTML = ''; for (const c of Cards.CAVERNS) { const b = document.createElement('button'), r = best[c.id]; b.className = 'cavern'; b.dataset.cavern = c.id; b.innerHTML = `${Draw.cavernMap(c)}<strong>${c.name}</strong><span>${c.note}</span><span class="best"><span class="stars">${starsHtml(r ? r.stars : 0)}</span>${r ? 'Best ' + r.score : `First star at ${c.stars[0]}`}</span>`; b.onclick = () => begin(c.id, $('daily').checked ? today() : fresh()); $('caverns').append(b); }
     Scene.showLedges(false); Scene.sway(.16); insets(); Scene.load(demo(), true); Scene.danger(-1); Scene.highlight([]);

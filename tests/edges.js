@@ -109,6 +109,17 @@ const CASES = {
   async overlap() {
     const s = placed(deal()); s.took = true; s.bag.length = 3; const { p, check, finish, go, state } = await table('overlap', s); await p.click('#endBtn'); await go(1); await p.click('#helpBtn'); await go(12); check(await p.evaluate(() => document.getElementById('end').open), 'results open');
     await p.click('#same'); await go(3); check(await p.evaluate(() => !document.querySelector('dialog[open]')), 'a dialog is still open over the new game'); check((await state()).turn === 1 && !(await state()).over, 'a new game'); await finish('no dialog hangs over a new game');
+  },
+  /** Saved data can be damaged, or come from another version. The menu must always open, and good data must survive. */
+  async damaged() {
+    const { p, bad, check, finish, go, state } = await table('damaged', null), done = placed(deal()); done.took = true; done.bag.length = 3; done.done = [{ id: 'olm', n: 2 }];
+    const load = async (name, data, cont) => { const was = bad.length; await p.evaluate(d => { localStorage.clear(); for (const k in d) localStorage.setItem('underglow.' + k, typeof d[k] === 'string' ? d[k] : JSON.stringify(d[k])); }, data); await p.reload(); await p.evaluate(() => window.UGScene && UGScene.pause()); await p.waitForTimeout(50); const seen = await p.evaluate(() => ({ caverns: document.querySelectorAll('#caverns .cavern').length, more: !document.getElementById('continueBtn').hidden, odd: /undefined|NaN|null/.test(document.getElementById('menu').innerText) })); check(seen.caverns > 3 && !seen.odd && seen.more === !!cont && bad.length === was, `${name}: ${JSON.stringify(seen)}`); };
+    await load('a damaged save', { save: Object.assign(UG.clone(deal()), { cavern: 'nowhere' }) });
+    for (const x of ['7', '{"cradle":5,"olm":"x","crowns":{"stars":"x"}}']) {
+      await load('records ' + x, { best: x, guide: x, scen: x, opts: x, save: done }, true); await p.click('#menuGuide'); await p.keyboard.press('Escape'); await p.click('#scenBtn'); await p.keyboard.press('Escape'); await p.click('#continueBtn'); await go(2.5); await p.click('#endBtn'); await go(14); check(await p.evaluate(() => document.getElementById('end').open), 'no results with records ' + x);
+    }
+    await load('odd settings', { opts: { sfx: 900, music: -4, graphics: 'x', seenTips: 'no' } }); check(await p.evaluate(() => UGPanels.opts.sfx <= 1 && UGPanels.opts.music >= 0), 'volumes stay in range'); await p.click('[data-cavern=cradle]'); await go(3); if (await p.isVisible('#tipOk')) await p.click('#tipOk');
+    await p.addInitScript(() => { Object.defineProperty(window, 'localStorage', { get() { throw new Error('blocked'); } }); }); await p.reload(); await p.evaluate(() => UGScene.pause()); await p.click('[data-cavern=cradle]'); await go(3); await p.keyboard.press('1'); await go(1); check((await state()).drafted, 'playable when storage is blocked'); await finish('opens and plays with damaged, foreign or blocked storage');
   }
 };
 

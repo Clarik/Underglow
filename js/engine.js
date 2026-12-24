@@ -93,7 +93,15 @@
   function restore(s) {
     if (!s || typeof s !== 'object' || !s.hexes || !Array.isArray(s.ledges) || !Array.isArray(s.held)) return null;
     if (s.v === 1) Object.assign(s, { v: VERSION, embers: EMBERS, propped: false, wishes: newGame(s.cavern, s.seed).wishes });
-    return s.v === VERSION ? s : null;
+    return s.v === VERSION && usable(s) ? s : null;
+  }
+  /** Saved games can be damaged, or come from a version with other pieces and creatures. */
+  function usable(s) {
+    const all = (list, test) => Array.isArray(list) && list.every(test), num = Number.isFinite, piece = m => MATERIALS.includes(m), known = id => !!Cards.byId[id], card = c => !!c && known(c.id) && num(c.n) && c.n >= 0 && c.n <= Cards.byId[c.id].pts.length;
+    const floor = Object.keys(s.hexes), hex = k => { const h = s.hexes[k]; return /^-?\d+,-?\d+$/.test(k) && !!h && all(h.stack, piece) && h.stack.length <= 4 && (h.light === null || (known(h.light) && h.stack.length > 0)); };
+    return floor.length > 0 && floor.every(hex) && s.ledges.length > 0 && s.ledges.every(l => l === null || (!!l && all(l.p, piece) && num(l.age))) && all(s.bag, piece) && all(s.hand, piece)
+      && all(s.deck, known) && all(s.market, id => id === null || known(id)) && all(s.held, card) && all(s.done, card) && all(s.wishes, id => !!Cards.wishById[id]) && [s.turn, s.dust, s.embers].every(num)
+      && (s.scenario ? all(s.goals, g => !!g && !!COUNT[g.t]) && all(s.marks, num) && !!s.rules : !s.goals && Cards.CAVERNS.some(c => c.id === s.cavern));
   }
   const clone = s => JSON.parse(JSON.stringify(s));
 

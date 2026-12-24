@@ -7,10 +7,16 @@
     set(k, v) { try { localStorage.setItem('underglow.' + k, JSON.stringify(v)); } catch (e) { /* private window: play on without saving */ } },
     drop(k) { try { localStorage.removeItem('underglow.' + k); } catch (e) { /* same */ } }
   };
-  const old = store.get('opts', {}) || {};
+  /** Saved results by name. Anything in them that is not a number of ours counts as nothing. */
+  function table(k) {
+    const got = store.get(k, null), out = {}, blank = k === 'guide' ? { lit: 0, full: 0 } : { score: 0, stars: 0, plays: 0 };
+    if (got && typeof got === 'object') for (const id in got) if (got[id] && typeof got[id] === 'object') { out[id] = Object.assign({}, blank); for (const f in blank) if (Number.isFinite(got[id][f])) out[id][f] = got[id][f]; }
+    return out;
+  }
+  const old = store.get('opts', {}) || {}, level = (v, d) => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : d);
   const opts = {
-    sfx: typeof old.sfx === 'number' ? old.sfx : old.sound === false ? 0 : .7, music: typeof old.music === 'number' ? old.music : old.music === false ? 0 : .5,
-    mute: !!old.mute, fast: !!old.fast, graphics: ['high', 'low'].includes(old.graphics) ? old.graphics : 'auto', autoEnd: !!old.autoEnd, tips: old.tips !== false, seenTips: old.seenTips || {}
+    sfx: level(old.sfx, old.sound === false ? 0 : .7), music: level(old.music, old.music === false ? 0 : .5),
+    mute: !!old.mute, fast: !!old.fast, graphics: ['high', 'low'].includes(old.graphics) ? old.graphics : 'auto', autoEnd: !!old.autoEnd, tips: old.tips !== false, seenTips: Object.assign({}, typeof old.seenTips === 'object' ? old.seenTips : null)
   };
   const hq = new URLSearchParams(location.search).has('hq'); let applied = '';
   function apply() {
@@ -39,13 +45,13 @@
       <div class="row"><button class="main" data-close>Close</button></div>`);
   }
   function guide() {
-    const seen = store.get('guide', {}) || {}, met = Cards.CREATURES.filter(c => seen[c.id] && seen[c.id].lit).length;
+    const seen = table('guide'), met = Cards.CREATURES.filter(c => seen[c.id] && seen[c.id].lit).length;
     open(`<h2>Field guide</h2><p>${met ? `You have settled ${met} of the ${Cards.CREATURES.length} creatures.` : 'Creatures light up here once you have settled them in a finished game.'}</p>
       <div class="guide">${Cards.CREATURES.map(c => { const g = seen[c.id] || {}; return `<div class="entry${g.lit ? ' met' : ''}" style="--glow:${Art.glow(c.id)}"><span class="art">${Art.svg(c.id)}</span><b>${c.name}</b><span class="habitat">${Draw.habitat(c.id)}</span><small>${c.pts.join(', ')} points</small><small>${g.lit ? `Settled ${g.lit}, card finished ${g.full || 0}` : 'Not settled yet'}</small></div>`; }).join('')}</div>
       <div class="row"><button class="main" data-close>Close</button></div>`);
   }
   /* ---------- scenarios ---------- */
-  const records = () => store.get('scen', {}) || {}, aims = x => x.goals.map(X.describe);
+  const records = () => table('scen'), aims = x => x.goals.map(X.describe);
   /** Every scenario by chapter. pick(x) is called with the one chosen. */
   function scenarios(pick, here) {
     const got = records(), won = X.LIST.filter(x => got[x.id] && got[x.id].stars).length, stars = X.LIST.reduce((n, x) => n + ((got[x.id] || {}).stars || 0), 0);
@@ -79,5 +85,5 @@
     $('setTips').onchange = e => { opts.tips = e.target.checked; if (opts.tips) opts.seenTips = {}; apply(); };
     $('panelBody').querySelectorAll('[name=speed]').forEach(r => { r.onchange = () => { opts.fast = r.value === 'fast'; apply(); }; }); $('panelBody').querySelectorAll('[name=graphics]').forEach(r => { r.onchange = () => { opts.graphics = r.value; apply(); }; });
   }
-  const api = root.UGPanels = { store, opts, apply, help, guide, settings, scenarios, brief, records, changed: null };
+  const api = root.UGPanels = { store, table, opts, apply, help, guide, settings, scenarios, brief, records, changed: null };
 })(window);

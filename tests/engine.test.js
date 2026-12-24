@@ -188,6 +188,9 @@ test('wishes: one of each kind per deal, scored only when met', () => {
 test('a saved game from the first version still loads', () => {
   const s = UG.newGame('fault', 9), old = UG.clone(s); old.v = 1; delete old.embers; delete old.propped; delete old.wishes;
   assert.deepEqual(UG.restore(old), s); assert.equal(UG.restore({ v: 99 }), null); assert.equal(UG.restore(null), null);
+  const breaks = [s => { s.cavern = 'nowhere'; }, s => { s.hexes = {}; }, s => { s.hexes['0,0'].stack = ['gold']; }, s => { Object.values(s.hexes).find(h => !h.stack.length).light = 'olm'; }, s => { s.hexes['0,0'] = null; }, s => { s.held = [{ id: 'dragon', n: 0 }]; }, s => { s.held = [{ id: 'olm', n: 9 }]; }, s => { delete s.bag; }, s => { s.market = null; },
+    s => { s.ledges[0] = {}; }, s => { s.ledges = []; }, s => { s.wishes = ['riches']; }, s => { s.deck.push(7); }, s => { s.turn = 'x'; }, s => { delete s.done; }, s => { s.v = 3; }, s => { s.scenario = 'gone'; }, s => { s.goals = [{ t: 'odd' }]; }];
+  breaks.forEach((f, i) => { const bad = UG.clone(s); f(bad); assert.equal(UG.restore(bad), null, 'damage ' + i); }); assert.equal(UG.restore('text'), null); assert.equal(UG.restore([]), null); assert.ok(UG.restore(UG.clone(s)));
 });
 
 test('random play always finishes legally in every cavern', () => {
