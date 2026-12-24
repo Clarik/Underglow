@@ -1,10 +1,10 @@
 /* Opens the real page straight from disk with the network off, and collects anything that goes wrong. */
 const path = require('node:path'), { pathToFileURL } = require('node:url');
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright-core');
-exports.open = async ({ size = '1440x900', storage = {}, live = false, shots, name }) => {
+exports.open = async ({ size = '1440x900', storage = {}, live = false, calm = false, shots, name }) => {
   const [width, height] = size.split('x').map(Number), bad = [];
   const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const ctx = await b.newContext({ viewport: { width, height }, offline: true, hasTouch: width <= 900 }), p = await ctx.newPage(); p.setDefaultTimeout(12000);
+  const ctx = await b.newContext({ viewport: { width, height }, offline: true, hasTouch: width <= 900, reducedMotion: calm ? 'reduce' : 'no-preference' }), p = await ctx.newPage(); p.setDefaultTimeout(12000);
   p.on('pageerror', e => bad.push(e.stack.slice(0, 400))); p.on('console', m => m.type() === 'error' && bad.push(m.text())); p.on('request', r => { if (/^https?:/.test(r.url())) bad.push('network: ' + r.url()); });
   await p.addInitScript(o => { if (!sessionStorage.started) { sessionStorage.started = 1; for (const k in o) localStorage.setItem('underglow.' + k, JSON.stringify(o[k])); } }, storage);
   await p.goto(pathToFileURL(path.join(__dirname, '..', 'index.html')).href + (live ? '' : '?hq')); if (!live) await p.evaluate(() => UGScene.pause());

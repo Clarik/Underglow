@@ -183,7 +183,7 @@
   function toHand(p) { const h = hitMesh('hand'); h.position.y = .35; h.userData.piece = p; p.add(h); p.userData.hit = h; p.userData.ledge = null; p.userData.away = false; handGroup.add(p); }
   function layoutHand(now) { hand.forEach((p, i) => { const s = p.userData.slot = V(clamp((gap - 1.5) * 3, -4.1, 4.1) + (i - (hand.length - 1) / 2) * 1.75, 1.15, .1); if (now) p.position.copy(s); }); }
   function draft(i) {
-    const l = ledges[i], g = gen; ledges[i] = null; view.sinkGoal = 1; gap = i; scene.updateMatrixWorld(true); handGroup.position.z = view.z;
+    const l = ledges[i], g = gen; ledges[i] = null; l.crack.visible = false; view.sinkGoal = 1; gap = i; scene.updateMatrixWorld(true); handGroup.position.z = view.z;
     l.pieces.forEach((p, j) => { const from = at(p); l.g.remove(p); toHand(p); p.position.copy(from).sub(handGroup.position); p.userData.vy = 4.5 + j * .9; hand.push(p); fx.emit(from, { n: 10, colour: DUST[p.userData.m], speed: .7, up: 2.2, life: .9, gravity: .6, size: .07, drift: 1.5 }); });
     layoutHand(); fx.glint(at(l.g), '#ffe6b0', 3, .5); tween(.95, e => { l.rise = -16 * e; l.turn = e * .8; ledgePose(l, 0); }, { ease: E.in }).then(() => { if (g === gen) row.remove(l.g); }); return wait(.35);
   }

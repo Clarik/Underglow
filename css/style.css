@@ -10,7 +10,7 @@
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; overflow: hidden; background: var(--ink); color: var(--text); font: 500 16px/1.35 "Alegreya Sans", "Segoe UI", sans-serif; -webkit-tap-highlight-color: transparent; }
-button { font: inherit; color: inherit; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; cursor: pointer; white-space: nowrap; transition: background-color .18s, border-color .18s, transform .18s, opacity .18s; }
+button { font: inherit; color: inherit; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; cursor: pointer; transition: background-color .18s, border-color .18s, transform .18s, opacity .18s; }
 button:hover:not(:disabled) { background: #382f55; border-color: #64578c; }
 button:active:not(:disabled) { transform: translateY(1px); }
 button:disabled { opacity: .42; cursor: default; }
@@ -112,8 +112,9 @@ button:disabled { opacity: .42; cursor: default; }
 #prompt.no { animation: nudge .3s; color: #ffb3a0; }
 @keyframes nudge { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 #endBtn { min-width: 104px; }
+#actions button, #bar button, .cards h2 button, .row button { white-space: nowrap; }
 #game > #doom { left: 0; top: 0; pointer-events: none; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; border-radius: 9px; background: #5c1f22; color: #ffd3c2; font-size: 15px; font-weight: 700; white-space: nowrap; }
-#doom:not(:has(button:not([hidden]))) { padding-right: 10px; }
+#game > #doom:not(:has(button:not([hidden]))) { padding-right: 10px; }
 #doom button { pointer-events: auto; padding: 1px 9px 2px; font-size: 15px; font-weight: 700; background: #7d2e2b; border-color: #a8493f; }
 #doom button:hover:not(:disabled) { background: #97403a; border-color: #d8755f; }
 #game > #doom.held { background: #5a4215; color: #ffe3ad; }
@@ -132,8 +133,8 @@ button:disabled { opacity: .42; cursor: default; }
 #menu { position: fixed; inset: 0; z-index: 10; overflow: auto; display: flex; flex-direction: column; justify-content: flex-end; gap: 18px; padding: 32px clamp(16px, 5vw, 72px) 30px; background: linear-gradient(#110d2000 20%, #110d20cc 62%, #110d20f5); transition: opacity .4s; }
 #menu.gone { opacity: 0; pointer-events: none; }
 .intro { margin-top: auto; }
-h1 { font: 500 clamp(72px, 13vw, 168px)/.8 "Grenze Gotisch", serif; color: var(--lamp); text-shadow: 0 4px 40px #0b0716; }
-.intro p { font-size: 21px; margin: 18px 0 16px; max-width: 34em; text-shadow: 0 1px 8px #000; }
+h1 { font: 500 clamp(72px, 13vw, 168px)/.95 "Grenze Gotisch", serif; color: var(--lamp); text-shadow: 0 4px 40px #0b0716; }
+.intro p { font-size: 21px; margin: 12px 0 16px; max-width: 34em; text-shadow: 0 1px 8px #000; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 #caverns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .cavern { display: grid; grid-template-columns: 96px 1fr; gap: 2px 14px; text-align: left; padding: 14px; border-radius: 12px; background: #1c1730ee; align-items: center; }

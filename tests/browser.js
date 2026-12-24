@@ -1,15 +1,15 @@
 /* Plays whole games on the real page with real clicks.
- * PLAYWRIGHT=/path/to/playwright-core CHROME=/path/to/chrome node tests/browser.js [cavern|live] [shots folder or -] [WxH] */
+ * PLAYWRIGHT=/path/to/playwright-core CHROME=/path/to/chrome node tests/browser.js [cavern|live] [shots folder or -] [WxH] [calm: with reduced motion] */
 const { open, run } = require('./page.js');
-const [cavern = 'cradle', shotsArg = '-', size = '1440x900'] = process.argv.slice(2), shots = shotsArg === '-' ? '' : shotsArg;
+const [cavern = 'cradle', shotsArg = '-', size = '1440x900', calm] = process.argv.slice(2), shots = shotsArg === '-' ? '' : shotsArg;
 run(async () => {
   if (cavern === 'live') { // no pausing: the real clock, stepping quality down on a slow machine
     const { p, check, finish } = await open({ size, live: true, name: cavern }); await p.waitForTimeout(800); await p.click('[data-cavern=fault]'); await p.waitForFunction(() => !UGApp.busy, null, { timeout: 40000 });
     const at = await p.evaluate(() => UGScene.ledgeScreen(0, .3)); await p.mouse.click(at.x, at.y); await p.waitForTimeout(1500); check(await p.evaluate(() => UGApp.state.drafted), 'draft did nothing');
     return finish(`runs on the real clock, quality level ${await p.evaluate(() => UGScene.quality)}`);
   }
-  const { p, bad, go, say, shot, state, check, finish, width } = await open({ size, shots, name: cavern, storage: { opts: { tips: false } } });
-  await go(2); await shot('menu'); await p.click(`[data-cavern=${cavern}]`); await go(3);
+  const { p, bad, go, say, shot, state, check, finish, width } = await open({ size, shots, calm: !!calm, name: cavern, storage: { opts: { tips: false } } });
+  await go(2); await shot('menu'); check(await p.evaluate(() => [...document.querySelectorAll('#menu button, #menu p, #menu h1')].filter(e => !e.hidden).every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && e.scrollWidth <= e.clientWidth + 1; })), 'something on the menu runs off the screen'); await p.click(`[data-cavern=${cavern}]`); await go(3);
   const same = async when => { await go(1.2); const d = await p.evaluate(() => UGScene.differs(UGApp.state)); check(!d.length, `turn ${s.turn}, ${when}: ${d.slice(0, 4).join('; ')}`); }; // the scene must show exactly what the rules say
   let s = await state(), settled = 0, undone = false; await shot('start');
   while (!s.over && s.turn < 40) {

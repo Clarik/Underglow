@@ -110,7 +110,7 @@
   function promptNow() {
     if (S.over || busy) return say('');
     if (choosing >= 0) return say(`Choose a ringed hex for the ${nameOf(S.held[choosing].id)}.`);
-    if (S.hand.length) return say(`Place the ${NAMES[S.hand[sel]] || 'piece'}.${S.hand.length > 1 ? ` ${S.hand.length} pieces left.` : ' Last piece.'}`);
+    if (S.hand.length) return say(`Place the ${NAMES[S.hand[sel]] || 'piece'}.${S.hand.length > 1 ? ` ${S.hand.length} left.` : ' Last piece.'}`);
     if (!S.drafted) return say(UG.openCount(S) - 3 <= UG.END_OPEN ? 'Take a cluster. This could be the last turn.' : 'Take a cluster.');
     if (readyCards().length) return say('A creature can settle. Click its card.');
     if (!S.took && S.market.some(Boolean)) return say(S.held.length < UG.HOLD ? 'Call a creature, or end the turn.' : 'Let a creature go to call another, or end the turn.');
@@ -279,7 +279,7 @@
   function insets() {
     const w = innerWidth, h = innerHeight, side = (w > 1120 ? 232 : 196) + 22;
     if (inMenu) Scene.setInsets(phone() ? { l: 0, r: 0, t: 0, b: h * .5 } : { l: w * .42, r: w * .03, t: 10, b: h * .3 });
-    else Scene.setInsets(phone() ? { l: 4, r: 4, t: (w > 560 ? 54 : 78) + 62, b: 276 } : { l: side, r: side, t: w > 1240 ? 106 : 140, b: 92 });
+    else Scene.setInsets(phone() ? { l: 4, r: 4, t: (w > 560 ? 54 : 78) + 62, b: 276 } : { l: side, r: side, t: w > 1240 ? 106 : 140, b: 104 });
   }
   function demo() { // a finished-looking cavern behind the menu
     const s = UG.newGame('cradle', 'menu'), put = { '0,0': ['stem', 'stem', 'stem', 'cap'], '1,0': ['moss'], '-1,0': ['spring'], '-1,1': ['spring'], '-2,1': ['spring'], '0,1': ['basalt', 'amber'], '1,-1': ['basalt', 'basalt', 'basalt'], '0,-1': ['basalt', 'basalt'], '-1,-1': ['cap'], '-2,0': ['moss'], '2,-1': ['stem', 'cap'], '0,-2': ['amber'], '1,-2': ['stem', 'stem', 'cap'], '-3,1': ['basalt', 'basalt'], '-2,2': ['moss'], '0,-3': ['moss'], '-1,2': ['stem', 'cap'], '2,-2': ['spring'], '2,-3': ['moss'] };
