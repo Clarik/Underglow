@@ -64,20 +64,20 @@ const PARTS = {
   },
   async cards() { // every creature card can be read, on both sides, before and after calling, at every window size
     const { p, go, state, check, finish } = await open({ size: '1440x900', name: 'cards', storage: quiet }); await go(1); await p.click('[data-cavern=cradle]'); await go(3); await p.waitForTimeout(900);
-    for (const [width, height] of [[1440, 900], [1280, 720], [1280, 640], [1024, 768], [390, 844]]) {
+    for (const [width, height] of [[1440, 900], [1280, 720], [1280, 640], [1024, 768], [390, 844], [932, 430], [844, 390], [667, 375], [640, 480]]) {
       await p.setViewportSize({ width, height }); await go(.3); const bad = await p.evaluate(() => { // put each creature on both sides and measure it
-        const out = [], s = UGApp.state, all = UGCards.CREATURES.map(c => c.id), held = s.held, market = s.market, took = s.took;
+        const small = innerWidth >= 600 && innerHeight <= 480, out = [], s = UGApp.state, all = UGCards.CREATURES.map(c => c.id), held = s.held, market = s.market, took = s.took;
         for (let i = 0; i < all.length; i += 4) for (const called of [false, true]) {
           s.market = all.slice(i, i + 4); s.held = s.market.map(id => ({ id, n: 1 })); s.took = called; UGPanels.changed(); const still = () => document.getAnimations().forEach(x => { if (x.effect.getComputedTiming().iterations !== Infinity) x.finish(); }); still();
-          for (const tab of innerWidth <= 900 ? ['market', 'held'] : ['']) { if (tab) document.querySelector(`[data-tab=${tab}]`).click(); still(); for (const card of document.querySelectorAll('.card:not(.flying)')) for (const ready of card.closest('#held') ? [false, true] : [false]) {
+          for (const tab of document.getElementById('tabs').offsetWidth ? ['market', 'held'] : ['']) { if (tab) document.querySelector(`[data-tab=${tab}]`).click(); still(); for (const card of document.querySelectorAll('.card:not(.flying)')) for (const ready of card.closest('#held') ? [false, true] : [false]) {
             if (!card.offsetWidth) continue; card.classList.toggle('ready', ready); still(); const box = card.getBoundingClientRect(), name = card.querySelector('.name'), pips = card.querySelector('.pips'), a = name.getBoundingClientRect(), b = pips.getBoundingClientRect(), css = getComputedStyle(card), who = `${card.dataset.id}${ready ? ' ready' : ''}${called ? ' called' : ''} at ${innerWidth}`;
-            if (a.left < box.left || b.right > box.right + .5 || a.right > b.left + .5 || name.scrollWidth > name.clientWidth + 1) out.push(who + ': name and numbers collide'); if (b.bottom > box.bottom || a.bottom > box.bottom) out.push(who + ': cut off'); if (css.opacity !== '1' || css.filter !== 'none' || !/^rgb\(/.test(css.backgroundColor)) out.push(who + ': see-through'); if (parseFloat(getComputedStyle(name).fontSize) < 15) out.push(who + ': small text'); if (card.querySelector('.habitat').offsetHeight < 50) out.push(who + ': tiny habitat');
+            if (a.left < box.left || b.right > box.right + .5 || a.right > b.left + .5 || name.scrollWidth > name.clientWidth + 1) out.push(who + ': name and numbers collide'); if (b.bottom > box.bottom || a.bottom > box.bottom) out.push(who + ': cut off'); if (css.opacity !== '1' || css.filter !== 'none' || !/^rgb\(/.test(css.backgroundColor)) out.push(who + ': see-through'); if (parseFloat(getComputedStyle(name).fontSize) < (small ? 12 : 15)) out.push(who + ': small text'); if (card.querySelector('.habitat').offsetHeight < (small ? 32 : 50)) out.push(who + ': tiny habitat');
           } }
         }
         Object.assign(s, { held, market, took }); UGPanels.changed(); return out; });
       check(!bad.length, `${width}x${height}: ${bad.length} problems: ${bad.slice(0, 5).join('; ')}`);
     }
-    await finish('24 creatures, both sides, before and after calling, five sizes');
+    await finish('24 creatures, both sides, before and after calling, nine sizes');
   },
   async phone() { // touch, tabs, planner by tapping
     const save = saved(s => { s.held = [{ id: 'weaver', n: 0 }]; s.deck = s.deck.filter(x => x !== 'weaver'); s.market = s.market.map(x => (x === 'weaver' ? null : x)); }); const { p, go, shot, state, check, finish } = await open({ size: '390x844', shots, name: 'phone', storage: { ...quiet, save } });

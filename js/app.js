@@ -11,7 +11,7 @@
   let S = null, past = [], sel = -1, choosing = -1, busy = false, inMenu = true, tab = 'market', cursor = -1, shown = 0, hoverLedge = -1;
   let pin = null, hoverCard = null, armed = false, results = false, wished = new Set(), autoTimer = 0, late = false, omenText = '', tookBack = false; // late: the cave has struck but the page has not shown it yet
   const plotOf = s => (s.scenario ? Plots.byId[s.scenario] : null), titleOf = s => (plotOf(s) || cavernOf(s)).name, NUM = ['no', 'one', 'two', 'three', 'four'];
-  const nameOf = id => Cards.byId[id].name, cavernOf = s => Cards.CAVERNS.find(c => c.id === s.cavern), phone = () => innerWidth <= 900;
+  const nameOf = id => Cards.byId[id].name, cavernOf = s => Cards.CAVERNS.find(c => c.id === s.cavern), phoneQuery = matchMedia('(max-width: 900px) and (min-height: 561px), (max-width: 599px)'), phone = () => phoneQuery.matches; // the same condition as in style.css
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`, readyCards = () => S.held.filter(c => UG.habitats(S, c.id).length);
   const free = () => !!S && !inMenu && !busy && !S.over;
 
@@ -305,11 +305,12 @@
   /* ---------- menu and starting ---------- */
   const fresh = () => Math.random().toString(36).slice(2, 9);
   const today = () => { const d = new Date(); return `day-${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+  let edge = 0; // how far the cards reach in from both sides
   function insets() {
-    const w = innerWidth, h = innerHeight, side = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--side')) + 22;
+    const w = innerWidth, h = innerHeight, cards = $('market').getBoundingClientRect(), side = cards.width + 22, tight = cards.top < 60; edge = phone() || inMenu ? 0 : side - 10;
     if (inMenu) Scene.setInsets(phone() ? { l: 0, r: 0, t: 0, b: h * .5 } : { l: w * .42, r: w * .03, t: 10, b: h * .3 });
     else { // the floor starts below the goals or wishes, however many rows they take
-      const low = $('wishes').children.length ? Math.round($('wishes').getBoundingClientRect().bottom) : 128; Scene.setInsets(phone() ? { l: 4, r: 4, t: low + 4, b: 276 } : { l: side, r: side, t: low + 13, b: 104 });
+      const low = $('wishes').children.length ? Math.round($('wishes').getBoundingClientRect().bottom) : 128; Scene.setInsets(phone() ? { l: 4, r: 4, t: low + 4, b: 276 } : { l: side, r: side, t: low + (tight ? 6 : 13), b: tight ? 90 : 104 });
     }
   }
   function demo() { // a finished-looking cavern behind the menu
@@ -362,10 +363,11 @@
     if (choosing >= 0) { if (UG.habitats(S, S.held[choosing].id).some(h => h.home === at.k)) return settle(choosing, at.k); choosing = -1; return refresh(); }
     if (S.hand[sel]) return place(at.k); if (S.hexes[at.k].stack.length) return tell(at.k); tell(at.k); if (!S.drafted) say('Take a cluster first.', true);
   }
+  const between = (half, x) => Math.min(innerWidth - edge - half, Math.max(edge + half, x)).toFixed(1); // keeps a label clear of the cards
   function onFrame() {
     moveLabel(); moveTip(); const d = $('doom'), m = $('omen');
-    if (S && !inMenu && !m.hidden) { if (busy || S.over || !S.omen) m.hidden = true; else { const p = Scene.screen(S.omen.k), half = m.half = m.half || m.offsetWidth / 2 + 4; moveTo(m, `translate(${Math.min(innerWidth - half, Math.max(half, p.x)).toFixed(1)}px,${p.y.toFixed(1)}px) translate(-50%,-135%)`); } } if (!S || inMenu) return; const i = S.over || busy ? -1 : UG.crumbling(S, S.drafted ? undefined : hoverLedge); if (d.hidden !== i < 0) d.hidden = i < 0; if (i < 0) return;
-    const p = Scene.ledgeScreen(i, -.2, 1.45), half = doomHalf = doomHalf || d.offsetWidth / 2 + 4; moveTo(d, `translate(${Math.min(innerWidth - half, Math.max(half, p.x)).toFixed(1)}px,${p.y.toFixed(1)}px) translate(-50%,-10%)`);
+    if (S && !inMenu && !m.hidden) { if (busy || S.over || !S.omen) m.hidden = true; else { const p = Scene.screen(S.omen.k), half = m.half = m.half || m.offsetWidth / 2 + 4; moveTo(m, `translate(${between(half, p.x)}px,${p.y.toFixed(1)}px) translate(-50%,-135%)`); } } if (!S || inMenu) return; const i = S.over || busy ? -1 : UG.crumbling(S, S.drafted ? undefined : hoverLedge); if (d.hidden !== i < 0) d.hidden = i < 0; if (i < 0) return;
+    const p = Scene.ledgeScreen(i, -.2, 1.45), half = doomHalf = doomHalf || d.offsetWidth / 2 + 4; moveTo(d, `translate(${between(half, p.x)}px,${p.y.toFixed(1)}px) translate(-50%,-10%)`);
   }
   function onKey(ev) {
     if (ev.repeat && (ev.key === 'Enter' || ev.key === ' ')) return ev.preventDefault(); // one press, one action: a key held down must not go on to end the turn or spend an ember

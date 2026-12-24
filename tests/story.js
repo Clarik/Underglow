@@ -6,7 +6,7 @@ const UG = require('../js/engine.js'), X = require('../js/scenarios.js'), LINES 
 const [which = '1/6', shotsArg = '-', size = '1280x720'] = process.argv.slice(2), shots = shotsArg === '-' ? '' : shotsArg;
 const [part, parts] = which.split('/').map(Number), list = parts ? X.LIST.filter((x, i) => i % parts === part - 1) : which.split(',').map(id => X.byId[id]);
 run(async () => {
-  const { p, go, shot, state, check, finish, bad, width } = await open({ size, shots, name: 'story', storage: { opts: { tips: false, mute: true } } }), J = JSON.stringify;
+  const { p, go, shot, state, check, finish, bad, width, tabs: upright } = await open({ size, shots, name: 'story', storage: { opts: { tips: false, mute: true } } }), J = JSON.stringify;
   await go(1); const said = [];
   const walk = async (spots, k) => { const at = spots.indexOf(k), n = spots.length; if (at < 0) return check(false, 'no such spot ' + k); await p.keyboard.press('ArrowRight'); await p.evaluate(([times, key]) => { for (let i = 0; i < times; i++) window.dispatchEvent(new KeyboardEvent('keydown', { key })); }, [Math.min(at, n - at), at <= n - at ? 'ArrowRight' : 'ArrowLeft']); await p.keyboard.press('Enter'); };
   for (const x of list) {
@@ -14,7 +14,7 @@ run(async () => {
     await p.click('#sceneGo'); await go(3.2); const s = UG.begin(x); check(J(await state()) === J(s), x.id + ': wrong deal'); await shot(x.id + '-start');
     const crowd = await p.evaluate(() => { const a = document.getElementById('scoreBtn').getBoundingClientRect(), out = []; for (const e of document.querySelectorAll('#facts > *, #bar nav button, .wordmark')) { const b = e.getBoundingClientRect(); if (b.width && b.left < a.right - 6 && b.right > a.left + 6 && b.top < a.bottom - 6 && b.bottom > a.top + 6) out.push(e.textContent); } for (const e of document.querySelectorAll('#wishes button')) { const b = e.getBoundingClientRect(); if (b.left < 0 || b.right > innerWidth) out.push(e.textContent); } return out; }); check(!crowd.length, `${x.id}: crowded: ${crowd.join()}`);
     const same = async when => { const now = await state(); if (J(now) !== J(s)) return check(false, `${x.id} turn ${s.turn} ${when}: the page and the rules differ`); const d = await p.evaluate(() => UGScene.differs(UGApp.state)); return check(!d.length, `${x.id} turn ${s.turn} ${when}: ${d.slice(0, 3).join('; ')}`); };
-    const tabs = async t => { if (width <= 900) await p.click(`[data-tab=${t}]`); }, line = LINES[x.id].line.split(' ');
+    const tabs = async t => { if (upright) await p.click(`[data-tab=${t}]`); }, line = LINES[x.id].line.split(' ');
     for (const m of line) {
       const n = Number(m[1]), k = m.split(':')[1], card = (box, what) => p.click(`#${box} .list > :nth-child(${n + 1}) ${what}`);
       if (m[0] === 'd') { await p.keyboard.press(String(n + 1)); await go(.5); }

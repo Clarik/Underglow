@@ -8,13 +8,13 @@ run(async () => {
     const at = await p.evaluate(() => UGScene.ledgeScreen(0, .3)); await p.mouse.click(at.x, at.y); await p.waitForTimeout(1500); check(await p.evaluate(() => UGApp.state.drafted), 'draft did nothing');
     return finish(`runs on the real clock, quality level ${await p.evaluate(() => UGScene.quality)}`);
   }
-  const { p, bad, go, say, shot, state, check, finish, width } = await open({ size, shots, calm: !!calm, name: cavern, storage: { opts: { tips: false } } });
+  const { p, bad, go, say, shot, state, check, finish, tabs } = await open({ size, shots, calm: !!calm, name: cavern, storage: { opts: { tips: false } } });
   await go(2); await shot('menu'); check(await p.evaluate(() => [...document.querySelectorAll('#menu button, #menu p, #menu h1')].filter(e => !e.hidden).every(e => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && e.scrollWidth <= e.clientWidth + 1; })), 'something on the menu runs off the screen'); await p.click(`[data-cavern=${cavern}]`); await go(3);
   const same = async when => { await go(1.2); const d = await p.evaluate(() => UGScene.differs(UGApp.state)); check(!d.length, `turn ${s.turn}, ${when}: ${d.slice(0, 4).join('; ')}`); }; // the scene must show exactly what the rules say
   let s = await state(), settled = 0, undone = false; await shot('start');
   while (!s.over && s.turn < 40) {
     const plan = await p.evaluate(() => { const s = UGApp.state, i = s.turn % 4; return { i, at: UGScene.ledgeScreen(i, .3), take: s.held.length < 4 }; });
-    if (plan.take) { if (width <= 900) await p.click('[data-tab=market]'); await p.click(`#market .list > :nth-child(${1 + s.turn % 4}) .body`); }
+    if (plan.take) { if (tabs) await p.click('[data-tab=market]'); await p.click(`#market .list > :nth-child(${1 + s.turn % 4}) .body`); }
     await p.mouse.move(plan.at.x, plan.at.y); if (s.turn === 2) await shot('hover'); await p.mouse.click(plan.at.x, plan.at.y); await go(.7); s = await state();
     if (!check(s.drafted, `turn ${s.turn}: clicking ledge ${plan.i} did nothing`)) break; if (s.turn === 2) await shot('drafted');
     for (let guard = 0; s.hand.length && guard < 9; guard++) {
@@ -28,7 +28,7 @@ run(async () => {
     }
     for (let g = 0; g < 4; g++) {
       const i = await p.evaluate(() => UGApp.state.held.findIndex(c => UG.habitats(UGApp.state, c.id).length)); if (i < 0) break; const lit = Object.values(s.hexes).filter(h => h.light).length;
-      if (width <= 900) await p.click('[data-tab=held]'); await p.click(`#held .list > :nth-child(${i + 1}) .body`); await go(.05);
+      if (tabs) await p.click('[data-tab=held]'); await p.click(`#held .list > :nth-child(${i + 1}) .body`); await go(.05);
       if (await p.$('.card.choosing')) { await p.keyboard.press('ArrowRight'); await p.keyboard.press('Enter'); } if (!settled) { await go(.75); await shot('settle'); } await go(1.1); s = await state();
       if (check(Object.values(s.hexes).filter(h => h.light).length === lit + 1, `turn ${s.turn}: settling did nothing`)) settled++; else break;
     }
@@ -36,7 +36,7 @@ run(async () => {
     if (s.turn === 5 && !undone) { // take the whole turn back, in the middle of its last movement, and play it again
       undone = true; for (let i = 0; i < 12 && !(await p.isDisabled('#undoBtn')); i++) { await p.click('#undoBtn'); await go(i % 2 ? .1 : .5); } s = await state(); check(!s.drafted && s.turn === 5, 'undoing a whole turn'); await same('after undoing'); continue;
     }
-    if (s.turn === 7) { await p.mouse.move(5, 300); await go(.5); if (width > 900) await p.hover('#held .card .body'); await go(.5); await shot('mid'); }
+    if (s.turn === 7) { await p.mouse.move(5, 300); await go(.5); if (!tabs) await p.hover('#held .card .body'); await go(.5); await shot('mid'); }
     await p.click('#endBtn'); if (s.turn === 3) { await go(.35); await shot('crumble'); } await go(1.7); s = await state(); if (!s.over) await same('new turn');
   }
   if (!s.over) { check(false, 'the game never ended, stopped on turn ' + s.turn); await shot('stuck'); return finish('stopped'); }

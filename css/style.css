@@ -205,22 +205,41 @@ dialog .row { margin-top: 20px; }
 /* ---- short desktop windows ---- */
 @media (max-height: 700px) and (min-width: 901px) { .card .body { padding: 5px 9px; } .card .name { font-size: 15px; } .pip { height: 20px; line-height: 17px; min-width: 20px; font-size: 13px; } .list { gap: 6px; } }
 @media (min-width: 901px) and (max-width: 1120px) { :root { --side: 196px; } .card .body { grid-template-columns: 62px 1fr; } .card .art { width: 60px; } .pips { gap: 2px; } .pip { min-width: 20px; height: 20px; line-height: 17px; padding: 0 2px; font-size: 13px; } .card .name { font-size: 15px; } #facts .opt { display: none; } .cards h2 button { font-size: 13.500px; padding: 3px 7px; } #bar { gap: 12px; } #bar nav button { padding: 6px 8px; font-size: 14.500px; } #caverns { grid-template-columns: 1fr 1fr; } }
-/* ---- phones and tall windows ---- */
-@media (max-width: 900px) {
+/* ---- anything small ---- */
+@media (max-width: 900px), (max-height: 460px) {
   #bar { height: 50px; gap: 10px; } .wordmark { font-size: 26px; } #facts { gap: 10px; font-size: 14px; } #facts .opt { display: none; }
   #scoreBtn { position: static; transform: none; padding: 0; gap: 6px; } #scoreBtn:active { transform: none; } #score { font-size: 28px; } #scoreBtn .star { width: 14px; height: 14px; }
   #bar nav button { padding: 5px 8px; font-size: 13px; } .aim small { display: none; }
+  .wish { font-size: 14px; padding: 2px 9px 2px 6px; gap: 6px; } .pips { gap: 2px; } .pip { min-width: 20px; height: 20px; line-height: 17px; padding: 0 2px; font-size: 13px; } .card .name { font-size: 15px; }
+  dialog { padding: 20px; } .brief { grid-template-columns: 76px 1fr; gap: 14px; } .brief .map { width: 76px; height: 70px; } #plotBtn { max-width: 132px; font-size: 14px; padding: 0 8px 1px; } #game > #omen { font-size: 13px; padding: 1px 7px; }
+}
+/* ---- phones held upright, and tall windows: cards along the bottom. js/app.js uses the same condition ---- */
+@media (max-width: 900px) and (min-height: 561px), (max-width: 599px) {
   .cards { top: auto; left: 0 !important; right: 0 !important; width: auto; bottom: 0; padding: 0 8px 8px; } .cards h2 { position: absolute; right: 8px; bottom: 156px; } .cards h2 span, .cards h2 small { display: none; } #game > .cards.off { display: none; }
-  #game > #wishes { left: 6px; right: 6px; top: 54px; gap: 4px; } .wish { font-size: 14px; padding: 2px 9px 2px 6px; gap: 6px; }
-  .list { display: flex; overflow-x: auto; flex: none; height: 142px; } .list > * { flex: 0 0 176px; height: 142px; } .card .body { grid-template-columns: 64px 1fr; padding: 6px 8px; } .card .art { width: 62px; } .pips { gap: 2px; } .pip { min-width: 20px; height: 20px; line-height: 17px; padding: 0 2px; font-size: 13px; } .card .name { font-size: 15px; }
+  #game > #wishes { left: 6px; right: 6px; top: 54px; gap: 4px; }
+  .list { display: flex; overflow-x: auto; flex: none; height: 142px; } .list > * { flex: 0 0 176px; height: 142px; } .card .body { grid-template-columns: 64px 1fr; padding: 6px 8px; } .card .art { width: 62px; }
   #done { position: absolute; right: 8px; bottom: 158px; max-width: 46vw; justify-content: flex-end; } #done span { width: 26px; height: 26px; padding: 3px; }
   #tabs { display: flex; gap: 4px; left: 8px; bottom: 156px; } #tabs button { padding: 4px 12px; font-size: 15px; } #tabs button[aria-pressed=true] { background: var(--text); color: var(--ink); border-color: var(--text); } #tabs .hot { border-color: var(--lamp); color: var(--lamp); }
   #game > #actions { left: 8px; right: 8px; bottom: 192px; flex-direction: column; align-items: stretch; gap: 6px; } #prompt { font-size: 16px; text-align: center; } #actions div { justify-content: center; flex-wrap: wrap; } #actions button { padding: 7px 11px; }
   #menu { justify-content: flex-start; background: linear-gradient(#110d2000 12%, #110d20cc 46%, #110d20f5); } .intro { margin-top: 24vh; } #caverns { grid-template-columns: 1fr; gap: 8px; } .cavern { padding: 10px 12px; grid-template-columns: 74px 1fr; } .cavern svg.map { width: 74px; height: 60px; }
-  .pieces { grid-template-columns: 1fr; } dialog { padding: 20px; } .brief { grid-template-columns: 76px 1fr; gap: 14px; } .brief .map { width: 76px; height: 70px; } #plotBtn { max-width: 132px; font-size: 14px; padding: 0 8px 1px; } #game > #omen { font-size: 13px; padding: 1px 7px; }
+  .pieces { grid-template-columns: 1fr; }
 }
 @media (max-width: 560px) {
   #bar { height: 74px; flex-wrap: wrap; align-content: center; gap: 2px 10px; } #facts { order: 3; flex: 0 0 100%; padding-left: 4px; } #scoreBtn { margin-right: auto; }
   .list > * { flex-basis: 184px; } #game > #wishes { top: 76px; } #guideBtn { display: none; }
 }
+@media (max-width: 359px) { #actions div { gap: 4px; flex-wrap: nowrap; } #actions button { padding: 6px 7px; font-size: 14px; } #endBtn { min-width: 0; } #bar { gap: 2px 7px; } .wordmark { font-size: 21px; } #score { font-size: 24px; } #scoreBtn .star { width: 11px; height: 11px; } #bar nav { gap: 4px; } #bar nav button { padding: 4px 6px; font-size: 12.500px; } }
+/* ---- phones held sideways, and wide but short windows: narrow cards at both sides, so the floor keeps the height ---- */
+@media (min-width: 600px) and (max-width: 900px) and (max-height: 560px), (min-width: 600px) and (max-height: 460px) {
+  :root { --side: clamp(150px, 20vw, 190px); --gap: 8px; } #bar { height: 42px; } #game > #scorePanel { top: 44px; max-height: calc(100vh - 52px); overflow: auto; }
+  .cards { top: 42px; gap: 4px; } .cards h2 { font-size: 15px; height: 24px; } .cards h2 small { font-size: 13px; } .cards h2 button { font-size: 12.500px; padding: 1px 6px; } .list { gap: 5px; }
+  .card .body { grid-template-columns: 42px 1fr; padding: 3px 7px; gap: 0 5px; } .card .art { width: 42px; } .card .name { font-size: 13.500px; } .pip { min-width: 17px; height: 17px; line-height: 14px; font-size: 12px; padding: 0 1px; } .pips { gap: 1px; }
+  .card .letgo { top: 1px; right: 1px; width: 24px; height: 24px; font-size: 16px; } .card.ready::after { top: 3px; left: 4px; font-size: 12px; padding: 0 6px; } .slot { font-size: 13.500px; text-align: center; } #done span { width: 22px; height: 22px; padding: 2px; }
+  #game > #wishes { top: 44px; left: calc(var(--side) + 14px); right: calc(var(--side) + 14px); gap: 3px 6px; } .wish { font-size: 13px; padding: 1px 8px 1px 5px; gap: 5px; } .lantern { width: 15px; height: 15px; }
+  #game > #actions { left: calc(var(--side) + 14px); right: calc(var(--side) + 14px); flex-direction: column; align-items: center; gap: 3px; } #prompt { font-size: 15px; text-align: center; line-height: 1.15; } #actions div { gap: 4px; } #actions button { padding: 4px 8px; font-size: 14px; } #endBtn { min-width: 0; }
+  #game > #doom, #doom button { font-size: 13px; } #game > #doom { padding: 1px 3px 1px 8px; } .pop { font-size: 22px; } .tip { font-size: 14px; }
+  .card .foot { gap: 3px; }
+  #menu { justify-content: flex-start; gap: 12px; padding-block: 18px; } .intro { margin-top: 0; } h1 { font-size: 64px; } .intro p { font-size: 17px; margin: 4px 0 10px; } #caverns { grid-template-columns: 1fr 1fr; } .cavern { padding: 8px 10px; grid-template-columns: 74px 1fr; } .cavern svg.map { width: 74px; height: 60px; }
+}
+@media (min-width: 600px) and (max-width: 740px) and (max-height: 560px) { .card .name { font-size: 12px; } .card .body { padding: 3px 5px; } .pip { min-width: 16px; height: 16px; line-height: 13px; font-size: 11.500px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; } }

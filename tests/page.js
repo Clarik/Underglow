@@ -9,7 +9,8 @@ exports.open = async ({ size = '1440x900', storage = {}, live = false, calm = fa
   await p.addInitScript(o => { if (!sessionStorage.started) { sessionStorage.started = 1; for (const k in o) localStorage.setItem('underglow.' + k, JSON.stringify(o[k])); } }, storage);
   await p.goto(pathToFileURL(path.join(__dirname, '..', 'index.html')).href + (live ? '' : '?hq')); if (!live) await p.evaluate(() => UGScene.pause());
   const go = s => p.evaluate(x => UGScene.advance(x, false), s), say = m => console.log(`[${name} ${size}] ${m}`);
-  return { b, p, bad, go, say, width, height, state: () => p.evaluate(() => UGApp.state), check: (ok, m) => { if (!ok) bad.push(m); return ok; },
+  return { b, p, bad, go, say, width, height, tabs: width < 600 || (width <= 900 && height > 560), // the upright phone layout shows one kind of card at a time
+    state: () => p.evaluate(() => UGApp.state), check: (ok, m) => { if (!ok) bad.push(m); return ok; },
     shot: async n => { if (!shots) return; await p.evaluate(() => UGScene.advance(0)); await p.waitForTimeout(380); await p.screenshot({ path: path.join(shots, `${name}-${width}-${n}.png`) }); },
     finish: async m => { say(`${bad.length ? 'FAILED' : 'ok'}: ${m}`); bad.slice(0, 8).forEach(e => say('  ' + e)); await b.close(); process.exit(bad.length ? 1 : 0); } };
 };

@@ -126,6 +126,21 @@ const CASES = {
     const { p, check, finish, go } = await table('quiet', null); await p.evaluate(() => { const Real = window.AudioContext; window.AudioContext = function () { return (window.ac = new Real()); }; }); await p.click('[data-cavern=cradle]'); await go(3); await p.waitForTimeout(300);
     const show = on => p.evaluate(x => { Object.defineProperty(document, 'hidden', { configurable: true, value: !x }); document.dispatchEvent(new Event('visibilitychange')); }, on), is = async (want, m) => { await p.waitForTimeout(400); const now = await p.evaluate(() => window.ac.state); check(now === want, `${m}: ${now}`); };
     await is('running', 'in a game'); await show(false); await is('suspended', 'hidden'); await show(true); await is('running', 'shown again'); await p.evaluate(() => window.ac.suspend()); await is('suspended', 'interrupted by the system'); await p.mouse.click(640, 300); await is('running', 'after the next click'); await finish('sound pauses with the tab and comes back');
+  },
+  /** A phone held sideways, a zoomed browser, a very small phone: the floor keeps its room and nothing lies on top of anything else. */
+  async windows() {
+    const s = follow(deal(), 'owlet', 'olm', 'swift'); UG.draft(s, 1); s.hand = ['moss', 'spring', 'moss']; const { p, state, check, finish, go, hex } = await table('windows', s);
+    const size = async (width, height) => { await p.setViewportSize({ width, height }); await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60))))); await go(2.5); }; // the browser tells the page about a new size only at its next frame
+    for (const [width, height, room] of [[844, 390, 100], [667, 375, 85], [640, 480, 120], [932, 430, 120], [960, 500, 130], [320, 568, 75], [390, 844, 100], [2560, 1080, 380], [740, 1000, 200]]) {
+      await size(width, height); const bad = await p.evaluate(room => {
+        const out = [], at = q => document.querySelector(q).getBoundingClientRect(), seen = q => at(q).width > 0, apart = (a, b) => { if (!seen(a) || !seen(b)) return; const x = at(a), y = at(b); if (x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1) out.push(a + ' over ' + b); };
+        const floor = Object.keys(UGApp.state.hexes).map(k => UGScene.screen(k, 0).y), tall = Math.max(...floor) - Math.min(...floor); if (tall < room) out.push(`the floor is only ${Math.round(tall)} high`);
+        for (const b of document.querySelectorAll('#bar *, #wishes *, #actions button, #holdBtn, #recallBtn')) { const r = b.getBoundingClientRect(); if (r.width && (r.left < 0 || r.top < 0 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)) out.push((b.id || b.className || b.tagName) + ' is off the screen'); }
+        for (const a of ['#undoBtn', '#endBtn', '#dumpBtn', '#market .card', '#held .card', '#tabs']) apart('#doom', a); apart('#wishes .wish', '#market'); apart('#wishes .wish', '#bar nav'); apart('#prompt', '#undoBtn'); for (const c of ['#market', '#held']) if (seen(c)) { apart('#actions div', c + ' .list'); apart('#prompt', c + ' .list'); }
+        for (let i = 0; i < UGApp.state.hand.length; i++) { const h = UGScene.handScreen(i), e = document.elementFromPoint(h.x, h.y); if (!e || e.tagName !== 'CANVAS') out.push(`piece ${i} in hand is under ${e && (e.id || e.className)}`); } return out; }, room);
+      check(!bad.length, `${width}x${height}: ${bad.slice(0, 5).join('; ')}`);
+    }
+    await size(844, 390); const k = Object.keys(s.hexes).filter(x => !s.hexes[x].stack.length)[9], a = await hex(k); await p.mouse.move(a.x, a.y); await p.mouse.click(a.x, a.y); await go(1); check((await state()).hexes[k].stack.length === 1, 'placing on a sideways phone'); await finish('nine window shapes, from 320 to 2560 wide');
   }
 };
 
