@@ -253,7 +253,7 @@
     best[id] = { score: Math.max(was.score, counts ? total : 0), stars: Math.max(was.stars, stars), plays: was.plays + 1 }; store.set(shelf, best);
     for (const h of Object.values(S.hexes)) if (h.light) { const g = guide[h.light] = guide[h.light] || { lit: 0, full: 0 }; g.lit++; }
     for (const c of S.done) if (c.n >= Cards.byId[c.id].pts.length) { const g = guide[c.id] = guide[c.id] || { lit: 0, full: 0 }; g.full++; } store.set('guide', guide); store.drop('save');
-    return { was, total, stars, first: !was.score, better: total > was.score };
+    return { was, total, stars, first: S.goals ? !was.stars : !was.plays && !was.score, better: total > was.score };
   }
   const endButtons = (plot, stars) => (stars && plot.no < Plots.LIST.length ? '<button class="main" id="nextPlot">Next scenario</button><button id="same">Same deal again</button>' : '<button class="main" id="same">Try this deal again</button>') + '<button id="again">Another deal</button>';
   async function finish(why, rec) {

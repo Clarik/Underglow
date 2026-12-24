@@ -147,6 +147,12 @@ const CASES = {
       check(!bad.length, `${width}x${height}: ${bad.slice(0, 5).join('; ')}`);
     }
     await size(844, 390); const k = Object.keys(s.hexes).filter(x => !s.hexes[x].stack.length)[9], a = await hex(k); await p.mouse.move(a.x, a.y); await p.mouse.click(a.x, a.y); await go(1); check((await state()).hexes[k].stack.length === 1, 'placing on a sideways phone'); await finish('nine window shapes, from 320 to 2560 wide');
+  },
+  /** A game below zero is still a game: the next one is not the first. */
+  async zero() {
+    const s = placed(deal()); s.took = true; s.bag.length = 3; s.dust = 3; Object.values(s.hexes).forEach(h => { h.stack = []; }); const { p, text, check, finish, go } = await table('zero', s), end = async () => { await p.click('#endBtn'); await go(14); return text('#record'); };
+    check(/first score/.test(await end()), 'the first time: ' + await text('#record')); check(await text('#end .total b') === '-3', 'total: ' + await text('#end .total b')); await p.click('#leave'); await go(1);
+    await p.evaluate(x => localStorage.setItem('underglow.save', JSON.stringify(x)), s); await p.evaluate(() => document.getElementById('continueBtn').click()); await go(3); const again = await end(); check(!/first/.test(again), 'the second time: ' + again); await finish('a score below zero is remembered as played');
   }
 };
 
