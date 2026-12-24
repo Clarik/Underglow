@@ -78,6 +78,12 @@ const CASES = {
     await go(4); await p.keyboard.press('1'); await go(1); await p.click('#market .card .body'); for (let n = 0; n < 2; n++) { await p.click('#dumpBtn'); await go(.2); }
     await p.evaluate(() => { document.getElementById('dumpBtn').click(); document.getElementById('holdBtn').click(); document.getElementById('undoBtn').click(); }); await p.waitForTimeout(1300); // back to a turn with nothing left to do
     check((await state()).turn === 2, 'the turn ended right after an undo'); await finish('ending turns by itself waits for dialogs and for undo');
+  },
+  /** The cave takes the last hexes and ends the game while the pointer rests on one of them. */
+  async fallen() {
+    const plot = Plots.LIST.find(x => (x.rules || {}).event && x.rules.event.kind === 'cave'), s = placed(UG.begin(plot)); s.omen.turn = s.turn; const open = Object.keys(s.hexes).filter(k => !s.hexes[k].stack.length && k !== s.omen.k); open.slice(2).forEach(k => { s.hexes[k].stack = ['moss']; });
+    const { p, hex, state, check, finish, go } = await table('fallen', s), at = await hex(s.omen.k); check(UG.finishing(s), 'set up'); await p.mouse.move(at.x - 1, at.y); await p.click('#endBtn'); check((await state()).over, 'over'); check(!(await state()).hexes[s.omen.k], 'the hex fell');
+    for (let i = 0; i < 25; i++) { await p.mouse.move(at.x + i % 3, at.y); await go(.05); } await go(14); check(await p.isVisible('#end'), 'the results are shown'); await finish('a hex may fall under the pointer at the very end');
   }
 };
 

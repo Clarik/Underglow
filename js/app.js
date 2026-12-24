@@ -177,7 +177,7 @@
   function moveLabel() { if (!label || label.hidden) return; const p = label.at(); if (!p) return; const half = label.half = label.half || label.offsetWidth / 2 + 6; moveTo(label, `translate(${Math.min(innerWidth - half, Math.max(half, p.x)).toFixed(1)}px,${Math.max(100, p.y).toFixed(1)}px) translate(-50%,-150%)`); }
   /** Say what a hex holds, what it scores and why. */
   function explain(k) {
-    const h = S.hexes[k], n = h.stack.length, m = UG.top(h);
+    const h = S.hexes[k]; if (!h) return ''; const n = h.stack.length, m = UG.top(h); // no hex: the cave has just taken it
     if (!n) { const x = (S.goals || []).find(g => (g.keys || []).includes(k)); return S.omen && S.omen.k === k ? `${omenText}<em>unless you build here first</em>` : x ? `Marked<em>${Plots.describe(x)}</em>` : ''; }
     const part = UG.score(S).parts.find(p => p.cat === m && p.keys.includes(k)), pts = part ? part.pts : 0, high = n > 1 ? `, ${n} high` : ''; let why;
     if (m === 'spring') why = part.keys.length === 1 ? 'a pool needs two springs' : `for a pool of ${part.keys.length}${part.keys.length > 4 ? ', where only four count' : ''}`;
