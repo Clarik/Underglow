@@ -63,7 +63,7 @@
       el.classList.toggle('ready', !S.over && UG.habitats(S, c.id).length > 0); el.classList.toggle('choosing', choosing === i); el.classList.toggle('pinned', !!pin && pin.id === c.id);
       el.firstChild.onclick = () => clickHeld(i); el.lastChild.onclick = () => letGo(i); el.lastChild.disabled = S.over;
     }
-    $('market').classList.toggle('spent', S.took || S.held.length >= UG.hold(S)); $('heldNote').textContent = `${S.held.length} of ${UG.hold(S)}`;
+    $('market').classList.toggle('spent', S.took); $('market').querySelector('h2 span').textContent = S.took && !S.over ? 'Next turn' : 'Calling'; $('heldNote').textContent = `${S.held.length} of ${UG.hold(S)}`;
     $('recallBtn').innerHTML = `New callers ${flame}`; $('recallBtn').hidden = S.embers < 1 || S.over; $('recallBtn').disabled = busy || !UG.canRecall(S);
     $('recallBtn').title = 'Spend an ember: four new creatures, and one more call this turn. Cannot be undone.';
     $('done').innerHTML = S.done.map(c => { const all = c.n >= Cards.byId[c.id].pts.length; return `<span class="${all ? 'full' : ''}" style="--glow:${Art.glow(c.id)}" title="${nameOf(c.id)}: ${all ? 'card finished' : 'let go'}, ${plural(UG.cardPoints(c), 'point')}">${Art.svg(c.id)}</span>`; }).join('');
@@ -300,7 +300,7 @@
   const fresh = () => Math.random().toString(36).slice(2, 9);
   const today = () => { const d = new Date(); return `day-${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
   function insets() {
-    const w = innerWidth, h = innerHeight, side = (w > 1120 ? 232 : 196) + 22;
+    const w = innerWidth, h = innerHeight, side = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--side')) + 22;
     if (inMenu) Scene.setInsets(phone() ? { l: 0, r: 0, t: 0, b: h * .5 } : { l: w * .42, r: w * .03, t: 10, b: h * .3 });
     else { // the floor starts below the goals or wishes, however many rows they take
       const low = $('wishes').children.length ? Math.round($('wishes').getBoundingClientRect().bottom) : 128; Scene.setInsets(phone() ? { l: 4, r: 4, t: low + 4, b: 276 } : { l: side, r: side, t: low + 13, b: 104 });

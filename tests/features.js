@@ -1,5 +1,5 @@
 /* Checks the interface piece by piece. Same environment as browser.js.
- * node tests/features.js [tools|ends|tips|phone|plots] [shots folder or -] */
+ * node tests/features.js [tools|ends|tips|phone|plots|cards] [shots folder or -] */
 const { open, run } = require('./page.js');
 const UG = require('../js/engine.js'), X = require('../js/scenarios.js');
 const [part = 'tools', shotsArg = '-'] = process.argv.slice(2), shots = shotsArg === '-' ? '' : shotsArg, quiet = { opts: { tips: false } };
@@ -61,6 +61,23 @@ const PARTS = {
     await p.click('#plotBtn'); await p.click('#sceneAgain'); await go(3.4); check(!(await state()).drafted && (await state()).turn === 1, 'start again'); await p.click('#toMenu'); await go(.5); await p.click('#scenBtn'); await p.click('[data-scene=eight]'); await p.click('#sceneGo'); await go(3.4); check(/Turn 1 of 8/.test(await text('#facts')), 'turn limit shown');
     for (let i = 0; i < 8; i++) { check(((await text('#prompt')) === 'Take a cluster. This is the last turn.') === (i === 7), 'last turn prompt'); await p.keyboard.press('1'); await go(.5); while ((await state()).hand.length) { await p.click('#dumpBtn'); await go(.2); } await p.click('#endBtn'); await go(2.4); } s = await state(); check(s.over && s.turn === 8, 'the game ends after turn 8'); await go(9); await shot('lost');
     check(/Not this time/.test(await text('#endBody')) && (await p.$$('#end .missed')).length === 2 && (await p.$$('#end .total .star.on')).length === 0, 'losing'); const rec = await p.evaluate(() => JSON.parse(localStorage.getItem('underglow.scen'))); check(rec.eight.stars === 0 && rec.eight.score === 0 && rec.eight.plays === 1, 'record of a loss'); await p.click('#same'); await go(3.4); check((await state()).seed === X.byId.eight.deal && (await state()).turn === 1, 'try again'); await finish('tips, briefing, marks, undo, limits, losing, restarting');
+  },
+  async cards() { // every creature card can be read, on both sides, before and after calling, at every window size
+    const { p, go, state, check, finish } = await open({ size: '1440x900', name: 'cards', storage: quiet }); await go(1); await p.click('[data-cavern=cradle]'); await go(3); await p.waitForTimeout(900);
+    for (const [width, height] of [[1440, 900], [1280, 720], [1280, 640], [1024, 768], [390, 844]]) {
+      await p.setViewportSize({ width, height }); await go(.3); const bad = await p.evaluate(() => { // put each creature on both sides and measure it
+        const out = [], s = UGApp.state, all = UGCards.CREATURES.map(c => c.id), held = s.held, market = s.market, took = s.took;
+        for (let i = 0; i < all.length; i += 4) for (const called of [false, true]) {
+          s.market = all.slice(i, i + 4); s.held = s.market.map(id => ({ id, n: 1 })); s.took = called; UGPanels.changed(); const still = () => document.getAnimations().forEach(x => { if (x.effect.getComputedTiming().iterations !== Infinity) x.finish(); }); still();
+          for (const tab of innerWidth <= 900 ? ['market', 'held'] : ['']) { if (tab) document.querySelector(`[data-tab=${tab}]`).click(); still(); for (const card of document.querySelectorAll('.card:not(.flying)')) for (const ready of card.closest('#held') ? [false, true] : [false]) {
+            if (!card.offsetWidth) continue; card.classList.toggle('ready', ready); still(); const box = card.getBoundingClientRect(), name = card.querySelector('.name'), pips = card.querySelector('.pips'), a = name.getBoundingClientRect(), b = pips.getBoundingClientRect(), css = getComputedStyle(card), who = `${card.dataset.id}${ready ? ' ready' : ''}${called ? ' called' : ''} at ${innerWidth}`;
+            if (a.left < box.left || b.right > box.right + .5 || a.right > b.left + .5 || name.scrollWidth > name.clientWidth + 1) out.push(who + ': name and numbers collide'); if (b.bottom > box.bottom || a.bottom > box.bottom) out.push(who + ': cut off'); if (css.opacity !== '1' || css.filter !== 'none' || !/^rgb\(/.test(css.backgroundColor)) out.push(who + ': see-through'); if (parseFloat(getComputedStyle(name).fontSize) < 15) out.push(who + ': small text'); if (card.querySelector('.habitat').offsetHeight < 50) out.push(who + ': tiny habitat');
+          } }
+        }
+        Object.assign(s, { held, market, took }); UGPanels.changed(); return out; });
+      check(!bad.length, `${width}x${height}: ${bad.length} problems: ${bad.slice(0, 5).join('; ')}`);
+    }
+    await finish('24 creatures, both sides, before and after calling, five sizes');
   },
   async phone() { // touch, tabs, planner by tapping
     const save = saved(s => { s.held = [{ id: 'weaver', n: 0 }]; s.deck = s.deck.filter(x => x !== 'weaver'); s.market = s.market.map(x => (x === 'weaver' ? null : x)); }); const { p, go, shot, state, check, finish } = await open({ size: '390x844', shots, name: 'phone', storage: { ...quiet, save } });

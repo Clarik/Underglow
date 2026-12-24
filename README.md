@@ -54,7 +54,7 @@ PLAYWRIGHT=... CHROME=... node tests/features.js tools
 PLAYWRIGHT=... CHROME=... node tests/story.js pools,loose
 ```
 
-`browser.js` plays a full game on the real page with the network off, and checks every turn that the 3D scene shows exactly what the rules say. Replace `cradle` with `gallery`, `sinkhole` or `fault`, or with `live` to run on the real clock. `features.js` checks one area at a time: `tools`, `ends`, `tips`, `phone` or `plots`. `story.js` plays scenarios from the menu to the results by following the winning lines in `tests/lines.json`.
+`browser.js` plays a full game on the real page with the network off, and checks every turn that the 3D scene shows exactly what the rules say. Replace `cradle` with `gallery`, `sinkhole` or `fault`, or with `live` to run on the real clock. `features.js` checks one area at a time: `tools`, `ends`, `tips`, `phone`, `plots` or `cards`. `story.js` plays scenarios from the menu to the results by following the winning lines in `tests/lines.json`.
 
 To add or change a scenario, edit `js/scenarios.js`, then run `node tests/solve.js 40 a,b,c yourscenario best.json`. It shows how often a test player wins on each deal and saves the best line. Copy that line into `tests/lines.json`, and set the deal and star marks in `TUNED`.
 

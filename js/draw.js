@@ -33,8 +33,8 @@
     const x0 = Math.min(...xs) - 26, y0 = Math.min(...ys) - 30, w = Math.max(...xs) - x0 + 26, h = Math.max(...ys) - y0 + 28;
     const draw = cells.map((c, i) => {
       const [x, y] = at[i], n = c.h || 1, any = !c.h && ['cap', 'amber', 'stem', 'basalt'].includes(c.m);
-      return `<path d="${hexPath(x, y, R - 1.500)}" fill="${i ? '#2c2545' : '#3b3258'}" stroke="${i ? '#4d4370' : glow}" stroke-width="${i ? 1.500 : 3}"/>` + tall(c.m, n, x, y, any) +
-        (any ? `<text x="${x}" y="${y + 17}" text-anchor="middle" font-size="9.500" font-weight="700" fill="#cfc4e4">any</text>` : '');
+      return `<path d="${hexPath(x, y, R - 1.500)}" fill="${i ? '#2c2545' : '#3b3258'}" stroke="${i ? '#75699f' : glow}" stroke-width="${i ? 1.500 : 3}"/>` + tall(c.m, n, x, y, any) +
+        (any ? `<text x="${x}" y="${y + 18}" text-anchor="middle" font-size="12" font-weight="800" fill="#f4ecda">any</text>` : '');
     });
     draw.push(draw.shift()); // the home is drawn last so its outline stays whole
     return `<svg viewBox="${x0} ${y0} ${w} ${h}" aria-hidden="true">${draw.join('')}</svg>`;
