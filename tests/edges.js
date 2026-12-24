@@ -84,6 +84,21 @@ const CASES = {
     const plot = Plots.LIST.find(x => (x.rules || {}).event && x.rules.event.kind === 'cave'), s = placed(UG.begin(plot)); s.omen.turn = s.turn; const open = Object.keys(s.hexes).filter(k => !s.hexes[k].stack.length && k !== s.omen.k); open.slice(2).forEach(k => { s.hexes[k].stack = ['moss']; });
     const { p, hex, state, check, finish, go } = await table('fallen', s), at = await hex(s.omen.k); check(UG.finishing(s), 'set up'); await p.mouse.move(at.x - 1, at.y); await p.click('#endBtn'); check((await state()).over, 'over'); check(!(await state()).hexes[s.omen.k], 'the hex fell');
     for (let i = 0; i < 25; i++) { await p.mouse.move(at.x + i % 3, at.y); await go(.05); } await go(14); check(await p.isVisible('#end'), 'the results are shown'); await finish('a hex may fall under the pointer at the very end');
+  },
+  /** Drag one piece, press a key meanwhile: only the piece under the pointer may land. */
+  async drag() {
+    const s = deal(); UG.draft(s, 0); s.hand = ['spring', 'moss', 'basalt']; const { p, state, check, finish, go, hex, rest } = await table('drag', s); const home = Object.keys(s.hexes).find(k => !s.hexes[k].stack.length), to = await hex(home), from = i => p.evaluate(n => UGScene.handScreen(n), i);
+    let a = await from(0); await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(to.x, to.y, { steps: 3 }); await go(.1); await p.keyboard.press('3'); await p.mouse.up(); await go(1); let t = await state();
+    check(t.hexes[home].stack.join() === 'spring', 'dragged a spring, placed: ' + t.hexes[home].stack); await p.keyboard.press('z'); await go(1); await rest('after undo');
+    await p.mouse.move(5, 400); await go(.5); const other = Object.keys(s.hexes).filter(k => !s.hexes[k].stack.length)[5], o = await hex(other); await p.keyboard.press('2'); await p.mouse.click(to.x, to.y); await go(1.5); a = await from(1); await p.mouse.move(a.x, a.y); await p.mouse.down(); await p.mouse.move(o.x, o.y, { steps: 3 }); await go(.1); await p.keyboard.press('z'); await p.mouse.up(); await go(1); t = await state();
+    check(t.hand.length === 3 && !t.hexes[other].stack.length, `an undo during a drag, then a drop, placed ${t.hexes[other].stack} (${t.hand.length} in hand)`); await rest('at the end'); await finish('a drag places the piece that was dragged, or nothing');
+  },
+  /** A second finger must not disturb the first. */
+  async fingers() {
+    const s = deal(); UG.draft(s, 0); s.hand = ['spring', 'moss', 'basalt']; const { p, state, check, finish, go, hex, rest } = await table('fingers', s, { page: { size: '390x800' } }); const spots = Object.keys(s.hexes).filter(k => !s.hexes[k].stack.length), one = await hex(spots[2]), two = await hex(spots[8]), a = await p.evaluate(() => UGScene.handScreen(0));
+    const touch = (type, id, at) => p.evaluate(([t, i, q]) => { document.querySelector('#stage canvas').dispatchEvent(new PointerEvent(t, { pointerId: i, pointerType: 'touch', clientX: q.x, clientY: q.y, isPrimary: i === 1, button: 0, bubbles: true })); }, [type, id, at]), low = q => ({ x: q.x, y: q.y + 56 });
+    await touch('pointerdown', 1, a); await touch('pointermove', 1, low(one)); await go(.1); await touch('pointerdown', 2, two); await go(.05); await touch('pointerup', 2, two); await go(.1); let t = await state(); check(t.hand.length === 3, 'the second finger placed a piece');
+    await touch('pointermove', 1, low(one)); await go(.1); await touch('pointerup', 1, low(one)); await go(1); t = await state(); check(t.hexes[spots[2]].stack.join() === 'spring', 'the first finger did not finish its drag: ' + t.hexes[spots[2]].stack); await rest('after both'); await finish('a second finger is ignored');
   }
 };
 

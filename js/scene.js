@@ -341,18 +341,26 @@
   function follow() {
     const ev = moved; if (!ev) return; moved = null; view.mx = ev.clientX / innerWidth * 2 - 1; view.my = ev.clientY / innerHeight * 2 - 1; const el = renderer.domElement;
     if (down) {
-      const dx = ev.clientX - down.x, carry = down.hit && down.hit.type === 'hand'; if (Math.hypot(dx, ev.clientY - down.y) > 8) down.moved = true;
-      if (down.moved && carry && hand[down.hit.i]) { if (!drag) drag = { p: hand[down.hit.i], at: null }; aimAt(ev, lifted(ev)); if (ray.ray.intersectPlane(plane, spot)) drag.at = spot.clone().sub(handGroup.position); hover(pick(ev)); el.style.cursor = 'grabbing'; return; }
+      const dx = ev.clientX - down.x, carry = !!down.p; if (Math.hypot(dx, ev.clientY - down.y) > 8) down.moved = true;
+      if (down.moved && carry && hand.includes(down.p)) { if (!drag) drag = { p: down.p, at: null }; aimAt(ev, lifted(ev)); if (ray.ray.intersectPlane(plane, spot)) drag.at = spot.clone().sub(handGroup.position); hover(pick(ev)); el.style.cursor = 'grabbing'; return; }
       if (down.moved && !carry) { view.rotGoal = down.rot + dx * .006; fit(); hover(null); el.style.cursor = 'grabbing'; return; }
     }
     hover(pick(ev));
   }
   function bindInput() {
     const el = renderer.domElement;
-    el.addEventListener('pointerdown', ev => { if (ev.button > 0) return; moved = null; scene.updateMatrixWorld(); down = { x: ev.clientX, y: ev.clientY, hit: pick(ev), rot: view.rotGoal, moved: false }; try { el.setPointerCapture(ev.pointerId); } catch (e) { /* the pointer is already gone */ } if (down.hit && down.hit.type === 'hand') hooks.press(down.hit); });
-    el.addEventListener('pointermove', ev => { moved = ev; });
-    el.addEventListener('pointerup', ev => { moved = ev; follow(); const d = down; down = null; if (!d) return; const to = pick(ev), carried = !!drag; drag = null; if (d.hit && d.hit.type === 'hand') { if (carried && to && to.type === 'hex') hooks.tap(to); } else if (!d.moved && to) hooks.tap(to); if (ev.pointerType === 'touch') hover(null); });
-    el.addEventListener('pointercancel', () => { down = drag = moved = null; hover(null); }); el.addEventListener('pointerleave', () => { if (!down) { moved = null; hover(null); } });
+    // Only the first finger counts. It holds on to the piece itself, not its place in the hand, which a key press can change meanwhile
+    el.addEventListener('pointerdown', ev => {
+      if (ev.button > 0 || !ev.isPrimary) return; moved = drag = null; scene.updateMatrixWorld(); const hit = pick(ev), held = hit && hit.type === 'hand'; down = { x: ev.clientX, y: ev.clientY, hit, p: held ? hand[hit.i] : null, rot: view.rotGoal, moved: false };
+      try { el.setPointerCapture(ev.pointerId); } catch (e) { /* the pointer is already gone */ } if (held) hooks.press(hit);
+    });
+    el.addEventListener('pointermove', ev => { if (ev.isPrimary) moved = ev; });
+    el.addEventListener('pointerup', ev => {
+      if (!ev.isPrimary) return; moved = ev; follow(); const d = down; down = null; if (!d) return; const to = pick(ev), i = drag ? hand.indexOf(drag.p) : -1; drag = null;
+      if (d.p) { if (i >= 0 && to && to.type === 'hex') { if (i !== selected) hooks.press({ type: 'hand', i }); hooks.tap(to); } } else if (!d.moved && to) hooks.tap(to);
+      if (ev.pointerType === 'touch') hover(null);
+    });
+    el.addEventListener('pointercancel', ev => { if (!ev.isPrimary) return; down = drag = moved = null; hover(null); }); el.addEventListener('pointerleave', () => { if (!down) { moved = null; hover(null); } });
   }
   function hover(to) { for (const l of ledges) if (l) l.want = !!to && to.type === 'ledge' && to.i === l.i; renderer.domElement.style.cursor = hooks.hover(to) ? 'pointer' : 'default'; }
   function rotate(dir) { view.rotGoal = Math.round(view.rotGoal / (Math.PI / 3) + dir) * Math.PI / 3; fit(); }
