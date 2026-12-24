@@ -16,41 +16,43 @@
   <header id="bar">
     <button id="toMenu" class="wordmark" title="Back to the caverns">Underglow</button>
     <p id="facts"></p>
-    <button id="scoreBtn" aria-expanded="false" aria-controls="scorePanel"><span id="score">0</span><span id="starRow"></span></button>
+    <button id="scoreBtn" aria-expanded="false" aria-controls="scorePanel"><span id="score">0</span><span class="aim"><span id="starRow"></span><small id="nextStar"></small></span></button>
     <nav aria-label="Options">
-      <button id="helpBtn">How to play</button>
-      <button id="musicBtn" aria-pressed="true">Music on</button>
-      <button id="soundBtn" aria-pressed="true">Sound on</button>
+      <button id="helpBtn">Help</button>
+      <button id="guideBtn">Field guide</button>
+      <button id="setBtn">Settings</button>
     </nav>
   </header>
+  <section id="wishes" aria-label="Wishes for this deal"></section>
   <section id="scorePanel" hidden aria-label="Score so far"></section>
   <div id="tabs" role="group" aria-label="Which creatures to show"><button data-tab="market" aria-pressed="true">Calling</button><button data-tab="held" aria-pressed="false">Following</button></div>
-  <section id="market" class="cards" aria-label="Creatures calling"><h2>Calling <small>take one a turn</small></h2><div class="list"></div></section>
-  <section id="held" class="cards" aria-label="Creatures you follow"><h2>Following <small id="heldNote"></small></h2><div class="list"></div><div id="done"></div></section>
+  <section id="market" class="cards" aria-label="Creatures calling"><h2><span>Calling</span><button id="recallBtn"></button></h2><div class="list"></div></section>
+  <section id="held" class="cards" aria-label="Creatures you follow"><h2><span>Following</span><small id="heldNote"></small></h2><div class="list"></div><div id="done"></div></section>
   <footer id="actions">
     <p id="prompt" role="status"></p>
     <div>
       <button id="undoBtn">Undo</button>
       <button id="turnL" aria-label="Turn the cavern left" title="Turn the cavern (Q)">↺</button>
       <button id="turnR" aria-label="Turn the cavern right" title="Turn the cavern (E)">↻</button>
-      <button id="dumpBtn">Drop in chasm, −1</button>
+      <button id="dumpBtn" title="Throw the raised piece away for minus 1 point">Drop it, −1</button>
       <button id="endBtn" class="main">End turn</button>
     </div>
   </footer>
-  <div id="doom" hidden>Crumbles next</div>
+  <div id="doom" hidden><span></span><button id="holdBtn"></button></div>
+  <aside id="tipBox" hidden><p></p><div><button id="tipOk" class="main">Got it</button><button id="tipOff">No more tips</button></div></aside>
 </div>
 
 <main id="menu">
   <div class="intro">
     <h1>Underglow</h1>
     <p>Build a glowing cavern three pieces at a time, and coax its creatures home.</p>
-    <div class="row"><button id="continueBtn" class="main" hidden>Continue</button><button id="menuHelp">How to play</button></div>
+    <div class="row"><button id="continueBtn" class="main" hidden>Continue</button><button id="menuHelp">How to play</button><button id="menuGuide">Field guide</button><button id="menuSet">Settings</button></div>
   </div>
   <div id="caverns"></div>
-  <label class="daily"><input type="checkbox" id="daily"> Play today's deal, the same pieces all day</label>
+  <label class="check"><input type="checkbox" id="daily"> Play today's deal, the same pieces all day</label>
 </main>
 
-<dialog id="help"><div id="helpBody"></div></dialog>
+<dialog id="panel"><div id="panelBody"></div></dialog>
 <dialog id="end"><div id="endBody"></div></dialog>
 <noscript>Underglow needs JavaScript to run.</noscript>
 
@@ -58,8 +60,10 @@
 <script src="js/cards.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/art.js"></script>
+<script src="js/draw.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/scene.js"></script>
+<script src="js/panels.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

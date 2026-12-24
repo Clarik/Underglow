@@ -43,6 +43,7 @@
     glow: new T.MeshBasicMaterial({ vertexColors: true }),
     crystal: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, flatShading: true, emissive: '#ff7a14', emissiveIntensity: 0.42 }),
     water: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0, emissive: '#0b6f7d', emissiveIntensity: 0.5 }),
+    plan: new T.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.34, roughness: 0.7, emissive: '#8d86c0', emissiveIntensity: 0.4, depthWrite: false }),
     ghost: new T.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.5, roughness: 0.6, emissive: '#6b6590', emissiveIntensity: 0.35, depthWrite: false })
   };
   M.water.onBeforeCompile = sh => {
@@ -119,7 +120,7 @@
   function piece(m, ghost) {
     const g = new T.Group(); g.userData.m = m;
     for (const [geo, mt] of shapes[m]) {
-      const mesh = new T.Mesh(geo, ghost ? M.ghost : mt);
+      const mesh = new T.Mesh(geo, ghost ? (ghost === 'plan' ? M.plan : M.ghost) : mt);
       if (!ghost) { mesh.castShadow = mt !== M.glow; mesh.receiveShadow = true; }
       g.add(mesh);
     }
@@ -181,11 +182,11 @@
   let keyLight, renderer, scene, camera, composer, bloom, sparks, motes, board, row, handGroup, webGroup, ghost, hooks = {}, box;
   let tiles = {}, ledges = [], hand = [], selected = -1, centre = new T.Vector3(), glowRing;
   const view = { d: 24, dGoal: 24, ox: 0, oy: 0, oxGoal: 0, oyGoal: 0, rot: 0, rotGoal: 0, zGoal: 7, shake: 0, mx: 0, my: 0, sink: 0, sinkGoal: 0 };
-  let insets = { l: 0, r: 0, t: 0, b: 0 }, calm = false, tweens = [], gen = 0, running = false, last = 0, quality = 2, slow = 0, lockQuality = false;
+  let insets = { l: 0, r: 0, t: 0, b: 0 }, calm = false, speed = 1, held = false, gap = 0, drag = null, planItems = [], tweens = [], gen = 0, running = false, last = 0, quality = 2, slow = 0, lockQuality = false;
 
   function tween(dur, fn, o = {}) {
-    if (calm) dur *= .45;
-    return new Promise(res => tweens.push({ t: -(o.delay || 0) * (calm ? .3 : 1), dur, fn, ease: o.ease || E.io, res }));
+    const k = calm ? .45 : speed; dur *= k;
+    return new Promise(res => tweens.push({ t: -(o.delay || 0) * k, dur, fn, ease: o.ease || E.io, res }));
   }
   const wait = s => tween(s, () => {}, { ease: E.lin });
   const hexPos = k => { const [q, r] = UG.unkey(k); return new T.Vector3(SQ * (q + r / 2), 0, 1.5 * r).sub(centre); };
@@ -197,7 +198,10 @@
     const R = UG.rng('tile' + k), c = mix('#403a55', '#524b69', R()), parts = [
       [hexPrism(.97, .97, .2), mat4(0, -.12, 0), mix(c, '#2a2444', .35)], [hexPrism(.9, .97, .05), mat4(0, .005, 0), mix(c, '#9a90b8', .3)], [hexPrism(.8, .82, .012), mat4(0, .031, 0), c]];
     for (let i = 0; i < 4; i++) { const h = .7 + R() * 1.5; parts.push([new T.ConeGeometry(.34 + R() * .2, h, 5), mat4((R() - .5) * .8, -.2 - h / 2, (R() - .5) * .8, 1, Math.PI, R() * 3), mix('#2d2748', '#41386a', R())]); }
-    const m = new T.Mesh(merge(parts), M.stone); m.receiveShadow = true; m.castShadow = true; return m;
+    for (let i = 0; i < 5; i++) { const a = R() * TAU, d = .5 + R() * .22, s = .035 + R() * .05; parts.push([new T.DodecahedronGeometry(s), mat4(Math.sin(a) * d, .04, Math.cos(a) * d, [1.3, .6, 1], R() * 3, R() * 3), mix('#5a5276', '#7b7298', R())]); }
+    const m = new T.Mesh(merge(parts), M.stone); m.receiveShadow = true; m.castShadow = true;
+    if (R() < .45) { const dots = [], a = R() * TAU; for (let i = 0; i < 4; i++) dots.push([new T.SphereGeometry(.016 + R() * .014, 6, 5), mat4(Math.sin(a + i * .17) * (.6 + R() * .12), .045, Math.cos(a + i * .17) * (.6 + R() * .12)), R() < .5 ? '#5fd8cf' : '#c98bff', 1.1]); m.add(new T.Mesh(merge(dots), M.glow)); }
+    return m;
   }
   function ringMesh(colour, inner = .885, outer = .96) {
     const m = new T.Mesh(new T.RingGeometry(inner, outer, 6, 1, Math.PI / 6), new T.MeshBasicMaterial({ color: colour, transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false }));
@@ -312,7 +316,7 @@
     for (const k in tiles) board.remove(tiles[k].g);
     for (const l of ledges) if (l) row.remove(l.g);
     for (const p of hand) handGroup.remove(p);
-    tiles = {}; ledges = []; hand = []; selected = -1; webGroup.clear(); setGhost(null);
+    setPlan(null); tiles = {}; ledges = []; hand = []; selected = -1; drag = null; webGroup.clear(); setGhost(null);
   }
   function load(s, intro) {
     gen++; tweens.splice(0).forEach(t => t.res()); clear();
@@ -329,6 +333,7 @@
     }
     s.ledges.forEach((l, i) => { ledges[i] = l ? makeLedge(i, l.p) : null; });
     hand = s.hand.map(m => { const p = piece(m); addHit(p); handGroup.add(p); return p; });
+    held = !!s.propped; gap = Math.max(0, s.ledges.findIndex(l => !l)); if (intro) view.rotGoal = view.rot = 0;
     layoutHand(true); drawWeb(s); view.sinkGoal = view.sink = s.drafted ? 1 : 0; fit(true);
     if (!intro) return Promise.resolve();
     view.d = view.dGoal * 1.5; view.rot = view.rotGoal - .7;
@@ -363,13 +368,13 @@
   function dropIn(l, delay = 0) {
     const g = gen;
     l.rise = -14; l.pieces.forEach(p => { p.userData.y = p.position.y; p.position.y = 9; p.visible = false; });
-    return tween(.7, e => { l.rise = -14 * (1 - e); }, { delay, ease: E.out }).then(() => g === gen && Promise.all(l.pieces.map((p, j) => {
+    return tween(.5, e => { l.rise = -14 * (1 - e); }, { delay, ease: E.out }).then(() => g === gen && Promise.all(l.pieces.map((p, j) => {
       p.visible = true;
-      return tween(.42, e => { p.position.y = lerp(9, p.userData.y, e); }, { delay: j * .08, ease: t => t * t }).then(() => {
+      return tween(.34, e => { p.position.y = lerp(9, p.userData.y, e); }, { delay: j * .06, ease: t => t * t }).then(() => {
         if (g !== gen) return;
         sparks.emit(p.getWorldPosition(new T.Vector3()), { n: 7, colour: DUST[p.userData.m], speed: 1.3, up: 1.4, life: .5, size: .07 });
         hooks.sound && hooks.sound('drop', p.userData.m);
-        return bounce(p, .7);
+        bounce(p, .7);
       });
     })));
   }
@@ -377,10 +382,10 @@
 
   /* ---------- actions ---------- */
   function layoutHand(now) {
-    hand.forEach((p, i) => { p.userData.slot = new T.Vector3((i - (hand.length - 1) / 2) * 2.1, 1.5, 0); if (now) { p.position.copy(p.userData.slot); p.userData.free = true; } });
+    hand.forEach((p, i) => { p.userData.slot = new T.Vector3(clamp((gap - 1.5) * 3, -4.1, 4.1) + (i - (hand.length - 1) / 2) * 1.75, 1.15, .1); if (now) { p.position.copy(p.userData.slot); p.userData.free = true; } });
   }
   function draft(i) {
-    const l = ledges[i]; ledges[i] = null; view.sinkGoal = 1;
+    const l = ledges[i]; ledges[i] = null; view.sinkGoal = 1; gap = i;
     row.updateMatrixWorld(true); handGroup.position.z = row.position.z;
     const jobs = l.pieces.map((p, j) => {
       const from = p.getWorldPosition(new T.Vector3()).sub(handGroup.position); l.g.remove(p); handGroup.add(p); addHit(p); p.position.copy(from); p.userData.free = false; hand.push(p);
@@ -402,13 +407,13 @@
   function place(i, k) {
     const p = hand.splice(i, 1)[0], t = tiles[k], m = p.userData.m, g = gen; layoutHand(); setGhost(null);
     scene.updateMatrixWorld(true); p.userData.free = false; p.remove(p.children[p.children.length - 1]);
-    const from = t.g.worldToLocal(p.getWorldPosition(new T.Vector3())), y0 = p.rotation.y; handGroup.remove(p);
+    const from = t.g.worldToLocal(p.getWorldPosition(new T.Vector3())); handGroup.remove(p);
     addToTile(k, p); const to = p.position.clone(), ry = p.rotation.y; p.position.copy(from);
     if (!hand.length) view.sinkGoal = .35;
-    const lift = 2.2 + from.distanceTo(to) * .09;
+    const far = from.distanceTo(to), lift = Math.min(2.2, .3 + far * .45) + far * .09, spin = Math.min(1, far / 5) * TAU;
     return tween(.46, (e, u) => {
       p.position.lerpVectors(from, to, e); p.position.y += Math.sin(u * Math.PI) * lift * (1 - u * .25);
-      p.rotation.y = lerp(y0 - TAU, ry, e); p.rotation.x = Math.sin(u * Math.PI) * -.35; p.scale.setScalar(lerp(.92, 1, e));
+      p.rotation.y = lerp(ry - spin, ry, e); p.rotation.x = Math.sin(u * Math.PI) * -.35; p.scale.setScalar(lerp(.92, 1, e));
     }, { ease: t => t * t * (3 - 2 * t) }).then(() => {
       if (g !== gen) return;
       p.position.copy(to); p.rotation.set(0, ry, 0); land(k, m); return bounce(p, 1, m === 'basalt' ? .12 : .3);
@@ -474,15 +479,16 @@
     const l = ledges[ev.crumbled]; ledges[ev.crumbled] = null;
     if (l) {
       const x = l.g.position.x; hooks.sound && hooks.sound('crumble');
-      await tween(.45, (e, u) => { if (g !== gen) return; l.g.position.x = x + Math.sin(u * 60) * .06; l.crack.material.opacity = Math.max(l.crack.material.opacity, u); if (Math.random() < .5) sparks.emit(l.g.getWorldPosition(new T.Vector3()), { n: 1, colour: '#ff7a52', speed: 1, up: 1, life: .6, size: .08, radius: 1.1 }); }, { ease: E.lin });
+      await tween(.34, (e, u) => { if (g !== gen) return; l.g.position.x = x + Math.sin(u * 60) * .06; l.crack.material.opacity = Math.max(l.crack.material.opacity, u); if (Math.random() < .5) sparks.emit(l.g.getWorldPosition(new T.Vector3()), { n: 1, colour: '#ff7a52', speed: 1, up: 1, life: .6, size: .08, radius: 1.1 }); }, { ease: E.lin });
       if (g !== gen) return;
       sparks.emit(l.g.getWorldPosition(new T.Vector3()), { n: 34, colour: '#9d8fc4', speed: 2.4, up: 1.2, life: .9, size: .13, radius: 1 });
       const spin = l.pieces.map(() => [rr(-.1, .1), rr(-.1, .1), rr(-1, 1)]);
       tween(1.0, e => { l.rise = -20 * e; l.g.rotation.z = e * .8; l.pieces.forEach((p, i) => { p.rotation.x += spin[i][0]; p.rotation.z += spin[i][1]; p.position.y += .035; p.position.x += spin[i][2] * .02; }); }, { ease: E.in }).then(() => row.remove(l.g));
-      await wait(.3);
+      await wait(.12);
     }
+    held = false;
     if (ev.over || g !== gen) return;
-    await Promise.all(ev.refilled.map((i, n) => { ledges[i] = makeLedge(i, s.ledges[i].p); return dropIn(ledges[i], n * .16); }));
+    await Promise.all(ev.refilled.map((i, n) => { ledges[i] = makeLedge(i, s.ledges[i].p); return dropIn(ledges[i], n * .1); }));
   }
 
   /* ---------- hints on the board ---------- */
@@ -494,12 +500,32 @@
     if (ghost && ghost.userData.k === k && ghost.userData.m === m) return;
     if (ghost) { ghost.parent && ghost.parent.remove(ghost); ghost = null; }
     if (glowRing && glowRing.parent) glowRing.parent.remove(glowRing);
-    if (!m || !tiles[k]) return;
+    if (!m || !tiles[k]) return hidePlanUnder();
     const t = tiles[k]; ghost = piece(m, true); ghost.userData.k = k; ghost.position.y = .05 + height(t.stack) - (m === 'cap' && t.stack.length ? .1 : 0); t.g.add(ghost);
-    glowRing.visible = true; glowRing.material.opacity = .8; t.g.add(glowRing);
+    glowRing.visible = true; glowRing.material.opacity = .8; t.g.add(glowRing); hidePlanUnder();
   }
   function showLedges(v) { row.visible = handGroup.visible = v; }
-  function danger(i) { ledges.forEach((l, j) => { if (l) l.danger = j === i ? 1 : 0; }); }
+  /** Show where a habitat could go: ghosts of the missing pieces, rings, and the creature over its home. */
+  function setPlan(plan, colour, id) {
+    for (const [parent, o] of planItems) parent.remove(o);
+    planItems = []; if (!plan) return;
+    for (const c of plan.cells) {
+      const t = tiles[c.k]; if (!t) continue; const home = c.k === plan.home, put = o => { t.g.add(o); planItems.push([t.g, o]); return o; };
+      const ring = put(ringMesh(colour, home ? .8 : .86, .96)); ring.visible = true; ring.position.y = .06; ring.material.opacity = home ? .95 : .55;
+      let y = .03 + height(t.stack), n = t.stack.length;
+      for (const m of c.need) { const g = piece(m, 'plan'); g.position.y = y - (m === 'cap' && n ? .1 : 0); g.userData.planAt = c.k; put(g); y += H[m]; n++; }
+      if (home && !t.orb) { const s = put(new T.Sprite(new T.SpriteMaterial({ map: creature(id), transparent: true, opacity: .8, depthWrite: false }))); s.scale.setScalar(.92); s.position.y = y + .72; s.renderOrder = 2; }
+    }
+    hidePlanUnder();
+  }
+  // The placement ghost replaces the plan's own ghost on the same hex
+  function hidePlanUnder() { for (const [, o] of planItems) if (o.userData.planAt) o.visible = !(ghost && ghost.userData.k === o.userData.planAt); }
+  function hold() {
+    held = true;
+    ledges.forEach((l, i) => { if (l) wait(i * .08).then(() => sparks.emit(l.g.getWorldPosition(new T.Vector3()), { n: 26, colour: '#ffc66e', speed: .9, up: 2.6, life: 1.2, size: .09, radius: 1.1, gravity: .6 })); });
+  }
+  function setQuality(mode) { lockQuality = mode !== 'auto'; quality = mode === 'low' ? 0 : 2; slow = 0; keyLight.castShadow = quality > 0; resize(); }
+  function danger(i, j = -1) { ledges.forEach((l, n) => { if (l) l.danger = n === i ? 1 : n === j ? 2 : 0; }); }
   function pulse(keys, colour) {
     keys.forEach((k, i) => wait(i * .03).then(() => { if (!tiles[k]) return; impulse(k, 1.7); sparks.emit(world(k, height(tiles[k].stack)), { n: 8, colour, speed: .9, up: 2.4, life: .9, size: .09, gravity: 1 }); }));
   }
@@ -512,17 +538,19 @@
     return { x: (v.x + 1) / 2 * box.clientWidth, y: (1 - v.y) / 2 * box.clientHeight };
   }
   function ledgeScreen(i, up = 1.5, dz = 0) {
-    const v = new T.Vector3((i - 1.5) * 3, up - view.sink * 1.5, row.position.z + dz).project(camera);
+    const v = new T.Vector3((i - 1.5) * 3, up - view.sink * .9, row.position.z + dz).project(camera);
     return { x: (v.x + 1) / 2 * box.clientWidth, y: (1 - v.y) / 2 * box.clientHeight };
   }
   function handScreen(i) { const p = hand[i]; if (!p) return null; const v = p.getWorldPosition(new T.Vector3()).project(camera); return { x: (v.x + 1) / 2 * box.clientWidth, y: (1 - v.y) / 2 * box.clientHeight }; }
 
   /* ---------- input ---------- */
   const ray = new T.Raycaster(), mouse = new T.Vector2();
+  const aimAt = (ev, up = 0) => { const r = box.getBoundingClientRect(); mouse.set((ev.clientX - r.left) / r.width * 2 - 1, 1 - (ev.clientY - up - r.top) / r.height * 2); ray.setFromCamera(mouse, camera); };
+  const lifted = ev => (ev.pointerType === 'touch' ? 56 : 0); // keep the piece clear of the finger
+  const plane = new T.Plane(new T.Vector3(0, 1, 0), -1.3), spot = new T.Vector3();
   function pick(ev) {
-    const r = box.getBoundingClientRect(); mouse.set((ev.clientX - r.left) / r.width * 2 - 1, 1 - (ev.clientY - r.top) / r.height * 2);
-    ray.setFromCamera(mouse, camera); const all = [];
-    for (const p of hand) if (p.userData.free) all.push(p.children[p.children.length - 1]);
+    aimAt(ev, drag ? lifted(ev) : 0); const all = [];
+    if (!drag) for (const p of hand) if (p.userData.free) all.push(p.children[p.children.length - 1]);
     for (const l of ledges) if (l) all.push(l.g.children[2]);
     for (const k in tiles) all.push(tiles[k].hit);
     const order = ray.intersectObjects(all, false);
@@ -537,16 +565,21 @@
       view.mx = ev.clientX / innerWidth * 2 - 1; view.my = ev.clientY / innerHeight * 2 - 1;
       if (down) {
         const dx = ev.clientX - down.x; if (Math.hypot(dx, ev.clientY - down.y) > 8) down.moved = true;
+        if (down.moved && down.hit && down.hit.type === 'hand' && hand[down.hit.i]) {
+          if (!drag) drag = { p: hand[down.hit.i], at: null };
+          aimAt(ev, lifted(ev)); if (ray.ray.intersectPlane(plane, spot)) drag.at = spot.clone().sub(handGroup.position);
+          hover(pick(ev)); el.style.cursor = 'grabbing'; return;
+        }
         if (down.moved && !(down.hit && down.hit.type === 'hand')) { view.rotGoal = down.rot + dx * .006; fit(); hover(null); el.style.cursor = 'grabbing'; return; }
       }
       hover(pick(ev));
     });
     el.addEventListener('pointerup', ev => {
-      const d = down; down = null; if (!d) return; const at = pick(ev);
-      if (d.hit && d.hit.type === 'hand') { if (at && at.type === 'hex') hooks.tap(at); } else if (!d.moved && at) hooks.tap(at);
+      const d = down; down = null; if (!d) return; const at = pick(ev), carried = !!drag; drag = null;
+      if (d.hit && d.hit.type === 'hand') { if (carried && at && at.type === 'hex') hooks.tap(at); } else if (!d.moved && at) hooks.tap(at);
       if (ev.pointerType === 'touch') hover(null);
     });
-    el.addEventListener('pointercancel', () => { down = null; hover(null); });
+    el.addEventListener('pointercancel', () => { down = null; drag = null; hover(null); });
     el.addEventListener('pointerleave', () => { if (!down) hover(null); });
   }
   function hover(at) {
@@ -566,22 +599,26 @@
     for (const k in tiles) {
       const t = tiles[k]; t.v += (-t.y * 130 - t.v * 9) * dt; t.y += t.v * dt; t.g.position.y = t.rise + t.y * .55;
       const o = t.ring.material; o.opacity += ((t.want ? (t.stack.length ? .95 : .34) + Math.sin(now * 3.4 + t.home.x) * .1 : 0) - o.opacity) * soft(12); t.ring.visible = o.opacity > .01;
-      if (t.orb) { const u = t.orb.userData; t.orb.position.y = u.base + Math.sin(now * 1.5 + u.phase) * .07; u.h.material.opacity = .42 + Math.sin(now * 2 + u.phase) * .1; }
+      if (t.orb) { const u = t.orb.userData; // Now and then a settled creature gives a small hop
+        if (!u.hop && !calm && Math.random() < dt * .09) { u.hop = .001; sparks.emit(t.orb.getWorldPosition(new T.Vector3()), { n: 5, colour: t.lit.material.color, speed: .4, up: .9, life: .9, size: .06, gravity: .5 }); }
+        if (u.hop) { u.hop += dt / .55; if (u.hop >= 1) u.hop = 0; }
+        t.orb.position.y = u.base + Math.sin(now * 1.5 + u.phase) * .07 + (u.hop ? Math.sin(u.hop * Math.PI) * .32 : 0); u.h.material.opacity = .42 + Math.sin(now * 2 + u.phase) * .1; }
     }
     webGroup.children.forEach((m, i) => { m.material.opacity = .6 + Math.sin(now * 2.2 + i) * .3; });
     ledges.forEach(l => {
       if (!l) return; const can = l.want && view.sinkGoal === 0;
-      l.hover += ((can ? 1 : 0) - l.hover) * soft(12); l.g.position.y = l.rise + l.hover * .38 + Math.sin(now * .9 + l.i) * .04;
-      l.crack.material.opacity += ((l.danger ? .55 + Math.sin(now * 3) * .25 : 0) - l.crack.material.opacity) * soft(6);
-      if (l.danger && l.rise > -.1 && !calm) { l.g.rotation.z = Math.sin(now * 23) * .006; if (Math.random() < dt * 5) sparks.emit(l.g.getWorldPosition(new T.Vector3()), { n: 1, colour: '#ff8a5c', speed: .3, up: .2, life: .9, size: .07, radius: 1.2, gravity: 3 }); }
+      l.hover += ((can ? 1 : 0) - l.hover) * soft(12); l.g.position.x += ((l.i - 1.5) * 3 + (view.sinkGoal === 1 ? Math.sign(l.i - gap) * .85 : 0) - l.g.position.x) * soft(7); l.g.position.y = l.rise + l.hover * .38 + Math.sin(now * .9 + l.i) * .04;
+      l.crack.material.opacity += ((held ? 0 : l.danger === 1 ? .6 + Math.sin(now * 3) * .25 : l.danger ? .16 : 0) - l.crack.material.opacity) * soft(6);
+      if (held && Math.random() < dt * 3) sparks.emit(l.g.getWorldPosition(new T.Vector3()), { n: 1, colour: '#ffc66e', speed: .15, up: .9, life: 1.3, size: .07, radius: 1.2, gravity: -.2 });
+      if (l.danger === 1 && !held && l.rise > -.1 && !calm) { l.g.rotation.z = Math.sin(now * 23) * .006; if (Math.random() < dt * 5) sparks.emit(l.g.getWorldPosition(new T.Vector3()), { n: 1, colour: '#ff8a5c', speed: .3, up: .2, life: .9, size: .07, radius: 1.2, gravity: 3 }); }
     });
     hand.forEach((p, i) => {
-      if (!p.userData.free) return; const on = i === selected, s = p.userData.slot;
-      p.position.x += (s.x - p.position.x) * soft(10); p.position.z += (s.z - p.position.z) * soft(10);
+      if (!p.userData.free) return; const on = i === selected, pull = drag && drag.p === p && drag.at, s = pull || p.userData.slot, k = pull ? 24 : 10;
+      p.position.x += (s.x - p.position.x) * soft(k); p.position.z += (s.z - p.position.z) * soft(k);
       p.position.y += (s.y + (on ? .4 : 0) + Math.sin(now * 2 + i) * .07 - p.position.y) * soft(10);
-      p.scale.setScalar(p.scale.x + ((on ? 1.14 : .86) - p.scale.x) * soft(12)); p.rotation.y += dt * (on ? 1.1 : .3);
+      p.scale.setScalar(p.scale.x + ((on ? 1.05 : .78) - p.scale.x) * soft(12)); p.rotation.y += dt * (on ? 1.1 : .3);
     });
-    view.sink += (view.sinkGoal - view.sink) * soft(6); row.position.z += (view.zGoal - row.position.z) * soft(7); row.position.y = -view.sink * 1.5; handGroup.position.z = row.position.z;
+    view.sink += (view.sinkGoal - view.sink) * soft(6); row.position.z += (view.zGoal - row.position.z) * soft(7); row.position.y = -view.sink * .9; handGroup.position.z = row.position.z;
     view.rot += (view.rotGoal - view.rot) * soft(8); board.rotation.y = view.rot;
     view.d += (view.dGoal - view.d) * soft(4); view.ox += (view.oxGoal - view.ox) * soft(6); view.oy += (view.oyGoal - view.oy) * soft(6); view.shake *= 1 - 7 * dt;
     const w = box.clientWidth, h = box.clientHeight;
@@ -608,6 +645,6 @@
   const pause = () => { running = false; };
   async function advance(sec, draw = true, step = 1 / 30) { for (let t = 0; t < sec; t += step) { update(step); await null; await null; await null; await null; } if (draw) render(); else scene.updateMatrixWorld(true); }
 
-  root.UGScene = { init, load, draft, select, place, dump, settle, endTurn, highlight, setGhost, danger, showLedges, pulse, finale, screen, ledgeScreen, handScreen, rotate, setInsets, resize, pause, advance, wait, DUST,
-    setCalm: v => { calm = v; }, isIdle: () => !tweens.length, get quality() { return quality; } };
+  root.UGScene = { init, load, draft, select, place, dump, settle, endTurn, highlight, setGhost, setPlan, hold, setQuality, danger, showLedges, pulse, finale, screen, ledgeScreen, handScreen, rotate, setInsets, resize, pause, advance, wait, DUST,
+    setCalm: v => { calm = v; }, setSpeed: v => { speed = v; }, isIdle: () => !tweens.length, get quality() { return quality; } };
 })(window);
