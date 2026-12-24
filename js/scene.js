@@ -232,15 +232,15 @@
   }
   function addOrb(k, id) { const t = tiles[k], g = orbParts(id); g.userData.base = height(t.stack) + .78; g.position.y = g.userData.base; t.g.add(g); t.orb = g; t.lit.material.color.set(glowOf(id)); t.lit.visible = true; t.lit.material.opacity = .75; return g; }
   function settle(k, cells, id, s) {
-    const glow = glowOf(id), g = gen, t = tiles[k], home = V(t.home.x, height(t.stack) + .7, t.home.z), others = cells.filter(c => c !== k); hooks.sound && hooks.sound('settle');
+    const glow = glowOf(id), g = gen, t = tiles[k], home = V(t.home.x, height(t.stack) + .7, t.home.z), others = cells.filter(c => c !== k), wet = t.stack.length && t.stack[t.stack.length - 1].userData.m === 'spring'; hooks.sound && hooks.sound('settle');
     // The habitat wakes, its light runs along ribbons to the home, and motes spiral in
-    others.forEach((c, i) => { const o = tiles[c]; o.light = 1; o.wash.material.color.set(glow); o.yV += 1.6; fx.ribbon(V(o.home.x, height(o.stack) + .2, o.home.z), home, glow, .72, i * .09); });
-    t.light = 1; t.wash.material.color.set(glow); let n = 0; const dir = Math.random() < .5 ? -1 : 1;
+    others.forEach((c, i) => { const o = tiles[c]; o.light = wet ? .5 : 1; o.wash.material.color.set(glow); o.yV += 1.6; fx.ribbon(V(o.home.x, height(o.stack) + .2, o.home.z), home, glow, .72, i * .09); });
+    t.light = wet ? .5 : 1; t.wash.material.color.set(glow); let n = 0; const dir = Math.random() < .5 ? -1 : 1;
     if (!calm) tween(.72, (e, u) => { if (g !== gen) return; while (n < u * 56) { const f = n / 56, a = n * .42 * dir, r = 1.5 * (1 - f) + .12; n++; fx.emit(world(k, height(t.stack) + .1 + f * .8).add(V(Math.cos(a) * r, 0, Math.sin(a) * r)), { n: 1, colour: glow, speed: .05, up: .25, life: .5, size: .1, gravity: 0 }); } }, { ease: E.lin });
     tween(1.5, (e, u) => { view.push = Math.sin(u * Math.PI) * .045; }, { ease: E.lin });
     return wait(.68).then(() => {
       if (g !== gen || t.orb) return; const o = addOrb(k, id), u = o.userData, where = world(k, u.base); u.size = .02; u.sizeV = 7; u.y = -.6; u.yV = 5;
-      fx.beam(V(t.home.x, height(t.stack) + .1, t.home.z), glow); fx.glint(where, glow, 5, .7); fx.flash(where, glow, 34); shock(k, 1.1, glow, .95); for (let i = 0; i < 2; i++) fx.ring(V(t.home.x, .02, t.home.z), glow, 3 + i * 1.6, .95, { delay: i * .12, alpha: .75 });
+      fx.beam(V(t.home.x, height(t.stack) + .1, t.home.z), glow); fx.glint(where, glow, wet ? 3 : 4.4, .6); fx.flash(where, glow, wet ? 5 : 24); shock(k, 1.1, glow, wet ? .5 : .85); for (let i = 0; i < 2; i++) fx.ring(V(t.home.x, .02, t.home.z), glow, 3 + i * 1.6, .95, { delay: i * .12, alpha: .75 });
       fx.emit(where, { n: 56, colour: glow, speed: 2.4, up: 2.8, life: 1.3, size: .09, gravity: 1.2, drift: 1.5 }); fx.emit(where, { n: 20, colour: '#fff8e4', speed: .7, up: 1, life: 2.2, size: .05, gravity: -.1, drift: 1.8 }); drawWeb(s, true); hooks.sound && hooks.sound('orb'); return wait(.12);
     });
   }
