@@ -34,6 +34,23 @@ const CASES = {
     const s = deal(); UG.draft(s, 0); s.hand = ['moss']; const { p, state, check, finish, go } = await table('heldkey', s);
     await p.keyboard.press('ArrowRight'); for (let i = 0; i < 8; i++) await p.keyboard.down('Enter'); await p.keyboard.up('Enter'); let t = await state();
     check(!t.hand.length, 'the piece was placed'); check(t.turn === 1 && t.drafted, 'the turn ended by itself'); await go(1); await p.keyboard.press('Enter'); t = await state(); check(t.turn === 2, 'a new press ends the turn'); await finish('holding Enter does one thing');
+  },
+  /** A double click must not do a second, different thing. */
+  async twice() {
+    const s = follow(deal(), 'owlet', 'olm', 'swift'); s.embers = 2; const { p, state, check, finish, go } = await table('twice', s);
+    await twice(p, '#held .card:nth-child(1) .letgo'); check((await state()).held.map(c => c.id).join() === 'olm,swift', 'two creatures were let go: ' + JSON.stringify((await state()).held)); await go(.5);
+    await twice(p, '#recallBtn'); check((await state()).embers === 1, 'two embers were spent'); await finish('double clicks do one thing');
+  },
+  /** Finish asks once if a creature could still settle. A double click must not skip the question. */
+  async finishing() {
+    const s = placed(follow(deal(), 'owlet')); build(s, 'owlet'); s.bag.length = 3; const { p, state, check, finish, text } = await table('finishing', s);
+    check(/bag|pieces/i.test(await text('#prompt')) || /settle/.test(await text('#prompt')), 'prompt: ' + await text('#prompt')); await twice(p, '#endBtn'); check(!(await state()).over, 'the question was skipped'); check(/can still settle/.test(await text('#prompt')), 'asks: ' + await text('#prompt'));
+    await p.waitForTimeout(600); await p.click('#endBtn'); check((await state()).over, 'a second, separate click ends the game'); await finish('Finish asks before it leaves a creature behind');
+  },
+  /** With two homes to choose from, a double click must leave the choice open. */
+  async choosing() {
+    const s = follow(deal(), 'owlet'); build(s, 'owlet'); build(s, 'owlet'); const { p, check, finish } = await table('choosing', s); check(UG.habitats(s, 'owlet').length > 1, 'two homes');
+    await twice(p, '#held .card .body'); check(await p.evaluate(() => !!document.querySelector('.card.choosing')), 'the choice was closed again'); await finish('a double click still lets you choose a home');
   }
 };
 

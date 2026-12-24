@@ -47,6 +47,8 @@
       g.animate([{ transform: 'none', opacity: 1 }, { transform: 'translate(26px,-12px) scale(.94)', opacity: 0 }], { duration: 380, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}).then(() => g.remove());
     }
   }
+  /** For buttons where the second half of a double click would do something else, or spend something more. */
+  const once = fn => e => { if (e.detail < 2) fn(); };
   let heldSig = '';
   function renderCards(quiet) {
     const m = $('market').querySelector('.list'), h = $('held').querySelector('.list'), sig = S.held.map(c => c.id + c.n).join(), old = !quiet && sig !== heldSig ? spots() : null; let fresh = 0; heldSig = sig;
@@ -61,7 +63,7 @@
       });
       if (!c) continue;
       el.classList.toggle('ready', !S.over && UG.habitats(S, c.id).length > 0); el.classList.toggle('choosing', choosing === i); el.classList.toggle('pinned', !!pin && pin.id === c.id);
-      el.firstChild.onclick = () => clickHeld(i); el.lastChild.onclick = () => letGo(i); el.lastChild.disabled = S.over;
+      el.firstChild.onclick = e => clickHeld(i, e.detail > 1); el.lastChild.onclick = once(() => letGo(i)); el.lastChild.disabled = S.over;
     }
     $('market').classList.toggle('spent', S.took); $('market').querySelector('h2 span').textContent = S.took && !S.over ? 'Next turn' : 'Calling'; $('heldNote').textContent = `${S.held.length} of ${UG.hold(S)}`;
     $('recallBtn').innerHTML = `New callers ${flame}`; $('recallBtn').hidden = S.embers < 1 || S.over; $('recallBtn').disabled = busy || !UG.canRecall(S);
@@ -212,8 +214,8 @@
     fly.animate([{ transform: `translate(${a.left - b.left}px,${a.top - b.top}px)` }, { transform: `translate(${(a.left - b.left) / 2}px,${(a.top - b.top) / 2 - 46}px) scale(1.080) rotate(2deg)`, offset: .5 }, { transform: 'none' }], { duration: opts.fast ? 280 : 480, easing: 'cubic-bezier(.3,.1,.2,1)' }).finished.catch(() => {}).then(() => { fly.remove(); to.style.visibility = ''; });
   }
   function letGo(i) { if (!free() || !S.held[i]) return; const c = S.held[i], name = nameOf(c.id); hoverCard = null; choosing = -1; act(() => UG.letGo(S, i)); Sound.play('undo'); refresh(); say(c.n ? `The ${name} moves on. Its ${plural(UG.cardPoints(c), 'point')} stay.` : `The ${name} moves on.`); }
-  function clickHeld(i) {
-    if (!free() || !S.held[i]) return; if (choosing === i) { choosing = -1; return refresh(); }
+  function clickHeld(i, again) {
+    if (!free() || !S.held[i]) return; if (choosing === i) { if (again) return; choosing = -1; return refresh(); }
     const c = S.held[i], spots = UG.habitats(S, c.id);
     if (spots.length === 1) return settle(i, spots[0].home); if (spots.length) { choosing = i; Scene.setGhost(null); Sound.play('click'); return refresh(); }
     const list = UG.plans(S, c.id).slice(0, 5), at = pin && pin.id === c.id ? list.findIndex(p => p.home === pin.home) + 1 : 0; choosing = -1;
@@ -377,7 +379,7 @@
   } catch (e) { const d = document.createElement('div'); d.className = 'sorry'; d.textContent = 'Underglow draws in 3D and needs WebGL, which this browser has turned off. Turn on hardware acceleration in its settings, or try another browser.'; document.body.append(d); return; }
   calmQuery.addEventListener('change', e => Scene.setCalm(e.matches));
   const click = (id, fn) => { $(id).onclick = () => fn(); };
-  click('undoBtn', undo); click('dumpBtn', dump); click('endBtn', endTurn); click('turnL', () => Scene.rotate(-1)); click('turnR', () => Scene.rotate(1)); click('toMenu', openMenu); click('holdBtn', hold); click('recallBtn', recall); click('continueBtn', resume); click('scenBtn', () => pickPlot());
+  click('undoBtn', undo); click('dumpBtn', dump); $('endBtn').onclick = once(endTurn); click('turnL', () => Scene.rotate(-1)); click('turnR', () => Scene.rotate(1)); click('toMenu', openMenu); click('holdBtn', hold); $('recallBtn').onclick = once(recall); click('continueBtn', resume); click('scenBtn', () => pickPlot());
   click('helpBtn', Panels.help); click('menuHelp', Panels.help); click('guideBtn', Panels.guide); click('menuGuide', Panels.guide); click('setBtn', Panels.settings); click('menuSet', Panels.settings); Panels.changed = () => { if (S && !inMenu) refresh(true); };
   click('tipOk', () => { if (tipNow) opts.seenTips[tipNow.id] = 1; tipNow = null; saveTips(); tips(); }); click('tipOff', () => { opts.tips = false; tipNow = null; saveTips(); tips(); });
   click('scoreBtn', () => { const p = $('scorePanel'); p.hidden = !p.hidden; $('scoreBtn').setAttribute('aria-expanded', !p.hidden); hints(); });
