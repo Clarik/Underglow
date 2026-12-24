@@ -93,7 +93,7 @@
 
   /* ---------- loading a state ---------- */
   function clear() {
-    for (const k in tiles) board.remove(tiles[k].g); for (const l of ledges) if (l) row.remove(l.g); for (const p of hand) handGroup.remove(p);
+    for (const k in tiles) board.remove(tiles[k].g); row.clear(); handGroup.clear(); // all of them, also a ledge that is still falling
     setPlan(null); setGhost(null); setMarks([]); webGroup.clear(); webs = {}; tiles = {}; ledges = []; hand = []; selected = -1; drag = null;
   }
   function load(s, intro) {
