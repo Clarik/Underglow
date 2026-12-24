@@ -60,6 +60,11 @@ const CASES = {
     const plot = Plots.LIST.find(x => (x.rules || {}).event && x.rules.event.kind === 'cave'), cave = placed(UG.begin(plot)); cave.took = true; cave.held = []; cave.omen.turn = 1; Object.keys(cave.hexes).filter(k => !cave.hexes[k].stack.length && k !== cave.omen.k).slice(2).forEach(k => { cave.hexes[k].stack = ['moss']; }); await again(cave, /strike of the cave/i, 'the cave is about to end it');
     const last = deal(); last.bag.length = 3; await again(last, /last turn/i, 'a turn that starts with an empty bag is the last'); await again(deal(), /^Take a cluster\.$/, 'the first turn');
     await finish('it says why the game is about to end');
+  },
+  /** An empty place among the callers says what will happen next, also after that changes. */
+  async callers() {
+    const s = follow(deal(), 'owlet'); s.deck = []; s.market = [null, s.market[1], null, s.market[3]]; const { p, text, check, finish, go } = await table('callers', s); check(/No more/.test(await text('#market .list > *')), 'first: ' + await text('#market .list > *'));
+    await p.click('#held .letgo'); await go(.3); check(/next turn/.test(await text('#market .list > *')), 'after letting one go: ' + await text('#market .list > *')); check(/No more/.test(await text('#market .list > :nth-child(3)')), 'only one can come, but the other place says: ' + await text('#market .list > :nth-child(3)')); await finish('empty places among the callers are up to date');
   }
 };
 

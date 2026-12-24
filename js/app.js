@@ -53,7 +53,7 @@
   function renderCards(quiet) {
     const m = $('market').querySelector('.list'), h = $('held').querySelector('.list'), sig = S.held.map(c => c.id + c.n).join(), old = !quiet && sig !== heldSig ? spots() : null; let fresh = 0; heldSig = sig;
     S.market.forEach((id, i) => {
-      const el = fill(m, i, 'm' + id, () => (id ? enterCard(id, fresh++) : slot(S.over ? '' : S.deck.length ? 'Another comes next turn' : 'No more creatures')));
+      const gaps = S.market.slice(0, i).filter(x => !x).length, note = id || S.over ? '' : S.deck.length <= gaps ? 'No more creatures' : gaps ? 'Another comes later' : 'Another comes next turn', el = fill(m, i, 'm' + id + note, () => (id ? enterCard(id, fresh++) : slot(note)));
       if (id) { el.firstChild.disabled = S.took || S.over; el.firstChild.onclick = () => take(i); }
     });
     for (let i = 0; i < UG.hold(S); i++) {
